@@ -43,6 +43,7 @@ import SettingsPage from './components/SettingsPage.jsx';
 import ToolsPage from './components/tools/ToolsPage.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import SelectionBar from './components/SelectionBar.jsx';
+import ConflictNotice from './components/ConflictNotice.jsx';
 import { buildCommands } from './lib/commandPalette.js';
 import { visibleTools } from './components/tools/registry.js';
 import Icon from './components/Icon.jsx';
@@ -205,27 +206,6 @@ export function Toast({ toast, onClose }) {
       <button className="toast-close" onClick={onClose} title="关闭">
         <Icon name="x" size={16} />
       </button>
-    </div>
-  );
-}
-
-export function ConflictModal({ store }) {
-  return (
-    <div className="modal">
-      <div className="modal-card">
-        <h3>文件在外部被修改</h3>
-        <p>
-          检测到 todo.txt / done.txt 被其他程序（topydo 或编辑器）修改，且本地存在未保存的变更。请选择保留哪一份。
-        </p>
-        <div className="modal-actions">
-          <button className="btn" onClick={store.resolveConflictUseDisk}>
-            采用文件内容
-          </button>
-          <button className="btn btn-primary" onClick={store.resolveConflictKeepLocal}>
-            保留本地并覆盖文件
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -1299,7 +1279,7 @@ export default function App() {
 
       <EditDrawer store={store} />
       <Toast toast={store.toast} onClose={store.dismissToast} />
-      {store.conflict && <ConflictModal store={store} />}
+      <ConflictNotice store={store} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

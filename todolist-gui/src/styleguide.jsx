@@ -26,10 +26,10 @@ import {
   UnsupportedPage,
   EmptyToday,
   Toast,
-  ConflictModal,
   MainList,
 } from './App.jsx';
 import TopBar from './components/TopBar.jsx';
+import ConflictNotice from './components/ConflictNotice.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import SidebarResizeHandle from './components/SidebarResizeHandle.jsx';
 import {
@@ -499,7 +499,7 @@ function AppShell({
       {isList && <BottomNav store={s} listMode={listMode} />}
       <EditDrawer store={s} />
       <Toast toast={s.toast} onClose={s.dismissToast} />
-      {s.conflict && <ConflictModal store={s} />}
+      <ConflictNotice store={s} />}
     </div>
   );
 }

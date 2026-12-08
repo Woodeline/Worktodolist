@@ -9056,3 +9056,47 @@ mark {
 .task-row.is-multi:hover {
   background: var(--sel-strong);
 }
+
+/* ============================================================================
+   外部修改冲突提示（2026-12-08：由 .modal 阻塞弹窗改为非模态提示条）
+   ----------------------------------------------------------------------------
+   与 toast 同一族：右下角、surface + border-strong + sh-3。区别只有两点 ——
+   它不会自动消失（要用户做决定），并且垫在 toast 之上（两条同时出现时不互相盖住）。
+   ========================================================================== */
+.conflict-note {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: calc(var(--sp-4) + 44px);
+  z-index: 75;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: min(80vw, 520px);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-3);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.conflict-note-text {
+  flex: 1 1 12ch;
+  min-width: 0;
+}
+
+.conflict-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.toast-action.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
