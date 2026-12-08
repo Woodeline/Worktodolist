@@ -20,6 +20,7 @@ import { useTodoSnapshot } from './hooks/useTodoSnapshot';
 import useDebounce from './hooks/useDebounce';
 import useHotkeys from './hooks/useHotkeys';
 import useSelection from './hooks/useSelection.js';
+import useQuickCapture from './hooks/useQuickCapture.js';
 import { useContextMenu } from './hooks/useContextMenu.jsx';
 import { displayOrder, sidebarStats, todayGroups, viewTasks } from './lib/sortFilter';
 import { monthKey, projectionForMonth, shiftDate } from './lib/calendar.js';
@@ -889,8 +890,24 @@ export default function App() {
     addSeq.current += 1;
     setCalAdd({ date, seq: addSeq.current });
   };
-  // 命令面板的静态清单（纯函数构造，lib/commandPalette.js 已单测）。
-  // 任务那一组由面板自己按输入追加 —— 这里只交「能去哪 / 能做什么」。
+  // 全局快速捕获（CmdOrCtrl + Shift + T）：壳把窗口唤到前台后发事件，这里把光标送进快录。
+  // 落盘仍是 QuickAdd → store.addTask 那一条既有链路，这里只负责「让输入框出现在眼前」。
+  useQuickCapture(() => {
+    goTab('list');
+    pickMode('list');
+    // 列表可能刚切回来、输入框还没挂上：按帧重试几次（与活动栏「切页后聚焦」同一做法）。
+    const tryFocus = (left) => {
+      const el = store.quickAddRef.current;
+      if (el) {
+        el.focus();
+        return;
+      }
+      if (left > 0) requestAnimationFrame(() => tryFocus(left - 1));
+    };
+    requestAnimationFrame(() => tryFocus(6));
+  });
+
+  // 命令面板的静态清单（纯函数构造，lib/commandPalette.js 已单测）。  // 任务那一组由面板自己按输入追加 —— 这里只交「能去哪 / 能做什么」。
   const paletteCommands = useMemo(
     () =>
       buildCommands({

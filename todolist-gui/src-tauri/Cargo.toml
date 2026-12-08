@@ -69,6 +69,7 @@ serde_json = "1"
 #   还必须另写一条，见上面 [build-dependencies] 里的说明。**两条缺一不可**，
 #   只写这条会出现"cargo tree 明明显示 std 已启用、构建却依旧 E0107"的假象。
 indexmap = { version = "1.9", features = ["std"] }
+tauri-plugin-global-shortcut = "2"
 
 [profile.release]
 # 体积优先：与「免安装包瘦身」的结论保持一致

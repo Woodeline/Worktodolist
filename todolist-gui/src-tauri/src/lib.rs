@@ -245,6 +245,34 @@ fn resize_tool_window(app: tauri::AppHandle, tool: String, compact: bool) -> Res
     Ok(())
 }
 
+/// 全局快速捕获（CmdOrCtrl + Shift + T）：唤起主窗口，并让前端把光标放进快速添加。
+///
+/// 快捷键字符串交给插件解析：`CmdOrCtrl` 在 macOS 上是 ⌘、其它平台是 Ctrl
+/// （见 global-hotkey 的解析表），一条字符串覆盖两个平台，不用在这里再写一次 cfg。
+///
+/// 刻意在 **Rust 侧**注册：global-shortcut 插件的 default 权限集是空的，前端拿不到
+/// 任何注册 / 注销入口 —— 网页脚本不能给自己挂全局热键，这正是我们要的最小权限。
+///
+/// 注册失败不阻断启动：全局热键是增强能力，应用本身照常可用（错误往上传，setup 会报）。
+#[cfg(desktop)]
+fn register_quick_capture(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri_plugin_global_shortcut::ShortcutState;
+    app.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_shortcuts(["CmdOrCtrl+Shift+T"])?
+            .with_handler(|app, _shortcut, event| {
+                // 只认按下那一下：松开也会派发事件，唤起两次没有意义。
+                if event.state != ShortcutState::Pressed {
+                    return;
+                }
+                show_main_window(app);
+                let _ = app.emit("shell://quick-capture", ());
+            })
+            .build(),
+    )?;
+    Ok(())
+}
+
 /// 建托盘图标。**只在 `setup` 里调用一次**。
 ///
 /// 关于「不要出现多个图标 / 闪烁」：通知区的重复图标来自重复创建托盘，闪烁则来自对
@@ -370,6 +398,9 @@ pub fn run() {
             // 正常启动才建托盘：`--reminder` 实例不该往通知区插一个图标
             #[cfg(desktop)]
             setup_tray(app.handle())?;
+            // 同理，全局热键也只在正常实例上注册：后台提醒实例抢走热键没有意义。
+            #[cfg(desktop)]
+            register_quick_capture(app.handle())?;
             // 窗口在配置里是隐藏的，这里显式显示，避免 headless 模式闪一下白窗
             if let Some(win) = app.get_webview_window("main") {
                 // Windows 走自绘标题栏：必须在 show 之前去掉系统边框，否则会先闪一帧
