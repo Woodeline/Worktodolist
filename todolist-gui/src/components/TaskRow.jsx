@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import { isOverdue, PRIORITY_LABELS } from '../lib/sortFilter';
 import { describeRecurrence } from '../lib/recurrence';
 import { classifyRowClick } from '../lib/clickTiming.js';
+import { postponeDue } from '../lib/date.js';
 import { displayTitle } from '../lib/displayTitle.js';
 import { PRIORITY_STEPS, priorityClass } from '../lib/priority.js';
 import { colorHex, resolveColorId, useListStyle } from '../lib/listStyle.js';
@@ -101,6 +102,8 @@ export default function TaskRow({
   onToggleExpand = null,
   childLast = false,
   minimal = false,
+  multiSelected = false,
+  onSelectGesture = null,
 }) {
   const today = dayjs().format('YYYY-MM-DD');
   const isChild = depth > 0;
@@ -166,11 +169,12 @@ export default function TaskRow({
 
   // 两次点击的间隔决定动作（不再挂原生 onDoubleClick —— 那个只认系统阈值，
   // 慢一点就退化成两次独立单击；两套逻辑并存还会把同一次快双击处理两遍）：
-  //   ≤300ms    常规双击 → 打开编辑浮窗（子任务行除外）
+  //   ≤300ms    常规双击 → 行内编辑标题（子任务行除外）
   //   300~900ms 慢速双击 → 行内编辑标题（子任务行除外）
   //   更久 / 不同行 → 只是选中
+  // 编辑浮窗的入口因此只剩四枚：E / Enter / 右键「编辑…」/ 行内那枚铅笔。
   // 展开 / 收起自 2026-11-15 起**只认右侧那枚三角箭头**，整行单击不再碰子列表 ——
-  // 于是父项行拿回了和普通行完全一样的点击语义（双击进浮窗、慢双击改标题）。
+  // 于是父项行拿回了和普通行完全一样的点击语义。
   const handleRowClick = (e) => {
     if (readonly || inlineEditing || store.editingTask) return;
     if (e.target.closest('button')) return;
@@ -181,16 +185,27 @@ export default function TaskRow({
       sameRow: prev.id === task.id,
     });
     lastRowClick = { id: task.id, t: now };
-    store.setFocusedId(task.id);
 
-    // 子任务行的文本只在编辑浮窗的子任务区里改；双击不该把整条父任务的
-    // 编辑菜单叫出来（那里改不到子任务，只会让人白开一次）。
-    const editable = !isChild;
-    if (decision === 'double') {
-      if (editable) store.openEditor(task.id);
+    // 多选手势优先：带修饰键的点击既不参与双击判定，也不抢焦点。
+    //   Ctrl/Cmd + 点击 = 切换这一条；Shift + 点击 = 从上一条到这一条整段。
+    if (e.ctrlKey || e.metaKey) {
+      if (onSelectGesture) onSelectGesture('toggle');
       return;
     }
-    if (decision === 'slow-double' && editable) setInlineEditing(true);
+    if (e.shiftKey) {
+      if (onSelectGesture) onSelectGesture('range');
+      return;
+    }
+
+    store.setFocusedId(task.id);
+    // 普通点击是「我只看这一条」：多选集合随之清空。
+    if (onSelectGesture) onSelectGesture('single');
+
+    // 子任务行的文本只在编辑浮窗的子任务区里改；双击不该在列表里改它。
+    const editable = !isChild;
+    if ((decision === 'double' || decision === 'slow-double') && editable) {
+      setInlineEditing(true);
+    }
   };
 
   // 键盘版的展开 / 收起：树的通行做法（→ 展开、← 收起），只在父项行上生效。
@@ -323,6 +338,16 @@ export default function TaskRow({
           },
         ],
       },
+      {
+        // 顺延：有截止日就从它往后推一天，没有就从今天起算（= 明天）。
+        // 语义收在 lib/date.js 的 postponeDue —— 行内、批量两处共用同一份。
+        type: 'item',
+        label: '顺延 1 天',
+        onClick: () => {
+          const next = postponeDue(task.dueDate, today, 1);
+          if (next) store.updateTask(task.id, { dueDate: next });
+        },
+      },
       { type: 'sep' },
       { type: 'item', label: '复制任务文本', onClick: () => copyPlain(task.raw || task.title) },
       { type: 'sep' },
@@ -449,6 +474,7 @@ export default function TaskRow({
         parentHigh ? 'parent-prio-high' : '',
         childLast ? 'is-child-last' : '',
         minimal ? 'is-minimal' : '',
+        multiSelected ? 'is-multi' : '',
         quickPinned ? 'is-quick-pinned' : '',
       ]
         .filter(Boolean)

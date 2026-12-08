@@ -8,13 +8,13 @@ describe('列表行点击间隔分流', () => {
     expect(SLOW_DOUBLE_MS).toBeGreaterThan(DOUBLE_CLICK_MS);
   });
 
-  it('间隔 ≤300ms = 常规双击 → 打开编辑浮窗', () => {
+  it('间隔 ≤300ms = 常规双击', () => {
     expect(classifyRowClick({ elapsedMs: 0, sameRow: true })).toBe('double');
     expect(classifyRowClick({ elapsedMs: 120, sameRow: true })).toBe('double');
     expect(classifyRowClick({ elapsedMs: DOUBLE_CLICK_MS, sameRow: true })).toBe('double');
   });
 
-  it('300~900ms = 慢速双击 → 在列表栏内编辑标题', () => {
+  it('300~900ms = 慢速双击', () => {
     expect(classifyRowClick({ elapsedMs: 301, sameRow: true })).toBe('slow-double');
     expect(classifyRowClick({ elapsedMs: 600, sameRow: true })).toBe('slow-double');
     expect(classifyRowClick({ elapsedMs: SLOW_DOUBLE_MS, sameRow: true })).toBe('slow-double');

@@ -28,4 +28,16 @@ describe('resolveEscape', () => {
   it('只剩选中行时先取消选中，下一次才藏窗', () => {
     expect(resolveEscape({ ...base, focusedId: 't1' })).toBe('clear-selection');
   });
+
+  it('多选排在搜索之后、选中行之前：先收掉「选了一批」这一层', () => {
+    expect(resolveEscape({ ...base, multi: 3, focusedId: 't1' })).toBe('clear-multi');
+    expect(resolveEscape({ ...base, searchOpen: true, multi: 3 })).toBe('close-search');
+    expect(resolveEscape({ ...base, editing: true, multi: 3 })).toBe('close-editor');
+    expect(resolveEscape({ ...base, conflict: true, multi: 3 })).toBe('stay');
+  });
+
+  it('没有多选时行为与旧口径一致', () => {
+    expect(resolveEscape({ ...base, multi: 0, focusedId: 't1' })).toBe('clear-selection');
+    expect(resolveEscape(base)).toBe('hide-to-tray');
+  });
 });

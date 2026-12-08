@@ -268,7 +268,7 @@ describe('TaskRow 展开箭头与子任务进度', () => {
     const clickFn = src.slice(src.indexOf('const handleRowClick'), src.indexOf('const handleRowKeyDown'));
     expect(clickFn).not.toContain('hasChildren');
     expect(clickFn).not.toContain('onToggleExpand');
-    // 箭头自己调，父项行拿回普通行的点击语义（双击进浮窗 / 慢双击改标题）
+    // 箭头自己调，父项行拿回普通行的点击语义（双击 / 慢双击都是行内改标题）
     expect(src).toContain('onClick={() => onToggleExpand && onToggleExpand()}');
     expect(src).toContain('aria-expanded={!collapsed}');
   });
@@ -278,7 +278,9 @@ describe('TaskRow 展开箭头与子任务进度', () => {
       path.join(path.dirname(fileURLToPath(import.meta.url)), 'TaskRow.jsx'), 'utf8'
     );
     expect(src).toContain('const editable = !isChild;');
-    expect(src).toContain('if (editable) store.openEditor(task.id)');
+    // 双击只进「行内编辑」，且只有非子任务行才进；编辑浮窗的入口是 E / Enter / 右键 / 铅笔。
+    expect(src).toContain("(decision === 'double' || decision === 'slow-double') && editable");
+    expect(src).not.toContain('if (editable) store.openEditor(task.id)');
   });
 
   it('上一次点击是模块级共享：点 A → 点 B → 回点 A 不会被当成快双击', () => {
@@ -897,5 +899,39 @@ describe('复选框方形（2026-11-25）', () => {
   it('不再回退成圆形（--r-pill）', () => {
     const listRule = css.slice(css.indexOf('.task-row .checkbox {'), css.indexOf('.task-row .checkbox {') + 260);
     expect(listRule).not.toContain('--r-pill');
+  });
+});
+
+// 2026-12-08：就地编辑与批量操作。
+//   · 双击（含慢双击）改为行内改标题 —— 编辑浮窗的入口是 E / Enter / 右键 / 铅笔；
+//   · Ctrl/Cmd + 点击切换多选、Shift + 点击区间多选、普通点击清空多选；
+//   · 右键多一项「顺延 1 天」，日期语义收在 lib/date.js 的 postponeDue。
+describe('多选手势与顺延（2026-12-08）', () => {
+  const src = readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), 'TaskRow.jsx'), 'utf8'
+  );
+
+  it('三种手势分别交给 onSelectGesture，且带修饰键的点击不参与双击判定', () => {
+    expect(src).toContain("onSelectGesture('toggle')");
+    expect(src).toContain("onSelectGesture('range')");
+    expect(src).toContain("onSelectGesture('single')");
+    expect(src).toContain('e.ctrlKey || e.metaKey');
+    expect(src).toContain('e.shiftKey');
+  });
+
+  it('选中态挂在行上（is-multi），不靠颜色以外的第二套记号', () => {
+    const markup = render(parseSingleLine('交周报'), { multiSelected: true });
+    expect(markup).toContain('is-multi');
+    expect(render(parseSingleLine('交周报'))).not.toContain('is-multi');
+  });
+
+  it('双击与慢双击都进行内编辑，不再打开编辑浮窗', () => {
+    expect(src).toContain("(decision === 'double' || decision === 'slow-double') && editable");
+    expect(src).not.toContain('if (editable) store.openEditor(task.id)');
+  });
+
+  it('右键菜单有「顺延 1 天」，日期语义走 lib/date.js', () => {
+    expect(src).toContain("label: '顺延 1 天'");
+    expect(src).toContain('postponeDue(task.dueDate, today, 1)');
   });
 });

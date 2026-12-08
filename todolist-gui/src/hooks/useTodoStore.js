@@ -473,7 +473,9 @@ export function useTodoStore() {
   );
 
   const toggleComplete = useCallback(
-    (task) => {
+    // opts.silent：批量完成时用 —— 一次完成 N 条会弹 N 条 toast，只剩最后一条可见，
+    // 反而像什么都没发生。调用方自己给一条带「撤销」的汇总 toast。
+    (task, opts = {}) => {
       if (task.kind !== 'task') return;
       if (task.completed) {
         // 完成动作留下的撤销记录到这里已经不成立了：再按 Ctrl+Z 会按旧记录
@@ -498,10 +500,9 @@ export function useTodoStore() {
             done: done.filter((e) => e.id !== task.id),
           };
         });
-        showToast(`已取消完成：${task.title}`);
+        if (!opts.silent) showToast(`已取消完成：${task.title}`);
         return;
-      }
-      const today = dayjs().format('YYYY-MM-DD');
+      }      const today = dayjs().format('YYYY-MM-DD');
       const todoIndex = todoEntriesRef.current.findIndex((e) => e.id === task.id);
       if (todoIndex === -1) return;
       // 防重入：同一任务在 fade 窗口内被重复触发完成时，只保留一次提交。
@@ -558,10 +559,12 @@ export function useTodoStore() {
       // 明天是最高频的一档，用人话说；其余档位报完整日期，免得「下次 3 天后」要心算。
       const tomorrow = dayjs(today).add(1, 'day').format('YYYY-MM-DD');
       const nextWhen = next ? (next.dueDate === tomorrow ? '明天' : ` ${next.dueDate}`) : '';
-      showToast(
-        next ? `已完成：${task.title} · 已为你排到${nextWhen}` : `已完成：${task.title}`,
-        { actionLabel: '撤销', onAction: undo }
-      );
+      if (!opts.silent) {
+        showToast(
+          next ? `已完成：${task.title} · 已为你排到${nextWhen}` : `已完成：${task.title}`,
+          { actionLabel: '撤销', onAction: undo }
+        );
+      }
     },
     [commit, flashId, showToast, undo]
   );

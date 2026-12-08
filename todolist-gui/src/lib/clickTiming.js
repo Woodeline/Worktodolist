@@ -12,8 +12,11 @@ export const SLOW_DOUBLE_MS = 900;
  * @param {boolean} p.sameRow  上一次点击是不是同一条任务行
  * @returns {'single'|'double'|'slow-double'}
  *   single      只选中（含两次相隔过久的独立单击）
- *   double      间隔较短的常规双击 → 打开编辑浮窗
- *   slow-double 间隔较长、不构成常规双击的慢速双击 → 行内编辑标题
+ *   double      间隔较短的常规双击
+ *   slow-double 间隔较长、不构成常规双击的慢速双击
+ *
+ * 这里只判「这是不是双击」，不判「双击要干什么」—— 动作由调用方定：
+ * 2026-12-08 起两种双击都进行内标题编辑（编辑浮窗走 E / Enter / 右键 / 铅笔）。
  */
 export function classifyRowClick({ elapsedMs, sameRow }) {
   if (!sameRow || !Number.isFinite(elapsedMs) || elapsedMs < 0) return 'single';

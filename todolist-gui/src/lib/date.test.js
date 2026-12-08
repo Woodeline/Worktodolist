@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isIsoDate, isValidDate, isValidRemind, shiftDate } from './date';
+import { isIsoDate, isValidDate, isValidRemind, postponeDue, shiftDate } from './date';
 
 describe('isIsoDate', () => {
   it('形状必须是 YYYY-MM-DD', () => {
@@ -70,5 +70,29 @@ describe('shiftDate', () => {
   it('没有可用锚点返回 null', () => {
     expect(shiftDate('垃圾', 1)).toBe(null);
     expect(shiftDate('', 1, '也非法')).toBe(null);
+  });
+});
+
+describe('postponeDue（顺延 N 天）', () => {
+  it('有截止日：从它往后推（跨月 / 跨年都对）', () => {
+    expect(postponeDue('2026-10-30', '2026-10-05', 1)).toBe('2026-10-31');
+    expect(postponeDue('2026-12-31', '2026-12-08', 1)).toBe('2027-01-01');
+  });
+
+  it('没有截止日：从今天起算（顺延 1 天 = 明天）', () => {
+    expect(postponeDue(null, '2026-12-08', 1)).toBe('2026-12-09');
+    expect(postponeDue('', '2026-12-08', 2)).toBe('2026-12-10');
+  });
+
+  it('非法 due 当作「没有截止日」，不写假日期也不报错', () => {
+    expect(postponeDue('2026-02-30', '2026-12-08', 1)).toBe('2026-12-09');
+  });
+
+  it('两个锚点都非法 → null（调用方不改这一条）', () => {
+    expect(postponeDue('垃圾', '也非法', 1)).toBe(null);
+  });
+
+  it('默认顺延 1 天', () => {
+    expect(postponeDue('2026-12-08', '2026-12-08')).toBe('2026-12-09');
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 // 全局快捷键：n 新增 / 搜索 / ↑↓ 移动选中 / e·回车 编辑 / Esc 关闭 / Ctrl+Z 撤销
+// 多选：X 切换当前行的选中、Ctrl+A 全选本屏（两条都是可选回调，没传就不响应）。
 // enabled=false 时整体禁用（输入框聚焦等场景由调用方传入，避免冲突）。
 export default function useHotkeys({
   onNew,
@@ -10,6 +11,8 @@ export default function useHotkeys({
   onEnter,
   onMove,
   onUndo,
+  onSelect,
+  onSelectAll,
   enabled = true,
 }) {
   useEffect(() => {
@@ -30,6 +33,13 @@ export default function useHotkeys({
         onUndo();
         return;
       }
+      // Ctrl+A 全选本屏：输入框里的全选归输入框自己（打字时不能被列表抢走）。
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        if (isTypingTarget(e.target)) return;
+        e.preventDefault();
+        if (onSelectAll) onSelectAll();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTypingTarget(e.target)) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -48,10 +58,13 @@ export default function useHotkeys({
       } else if (e.key === 'e') {
         e.preventDefault();
         onEdit();
+      } else if (e.key === 'x') {
+        e.preventDefault();
+        if (onSelect) onSelect();
       }
     };
 
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [onNew, onSearch, onEscape, onEdit, onEnter, onMove, onUndo, enabled]);
+  }, [onNew, onSearch, onEscape, onEdit, onEnter, onMove, onUndo, onSelect, onSelectAll, enabled]);
 }

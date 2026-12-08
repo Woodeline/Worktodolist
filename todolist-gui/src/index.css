@@ -8988,3 +8988,71 @@ mark {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+
+/* ============================================================================
+   多选动作条（选中 ≥1 条时出现在快录条下方）
+   ----------------------------------------------------------------------------
+   与上下文条 / 读数行同一套语言：一行、mono 计数、图标按钮不做底色块。
+   窄窗里允许换行 —— 五个动作挤成一行会盖住任务行，宁可占两行。
+   ========================================================================== */
+.sel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--row-line);
+}
+
+.sel-bar-count {
+  color: var(--muted);
+  font-family: var(--font-mono-cjk);
+  font-size: var(--fs-2xs);
+}
+
+.sel-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.sel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ctl-h);
+  padding: 0 var(--sp-2);
+  background: transparent;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  transition: background var(--dur-1) var(--ease-out);
+}
+
+.sel-btn:hover {
+  background: var(--field-bg);
+}
+
+.sel-btn.is-danger {
+  color: var(--danger);
+}
+
+.sel-btn-clear {
+  padding: 0 var(--sp-1);
+  border-color: transparent;
+  color: var(--muted);
+}
+
+/* --- 多选态（2026-12-08）：与键盘选中同一族颜色，只是更轻一档。
+       不加边框、不改行高 —— 多选是「这一批」，不是「当前光标」。 --- */
+.task-row.is-multi {
+  background: var(--sel);
+}
+
+.task-row.is-multi:hover {
+  background: var(--sel-strong);
+}

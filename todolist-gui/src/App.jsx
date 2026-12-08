@@ -19,6 +19,7 @@ import { resolveEscape } from './lib/escape.js';
 import { useTodoSnapshot } from './hooks/useTodoSnapshot';
 import useDebounce from './hooks/useDebounce';
 import useHotkeys from './hooks/useHotkeys';
+import useSelection from './hooks/useSelection.js';
 import { useContextMenu } from './hooks/useContextMenu.jsx';
 import { displayOrder, sidebarStats, todayGroups, viewTasks } from './lib/sortFilter';
 import { monthKey, projectionForMonth, shiftDate } from './lib/calendar.js';
@@ -40,6 +41,7 @@ import EditDrawer from './components/EditDrawer.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
 import ToolsPage from './components/tools/ToolsPage.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
+import SelectionBar from './components/SelectionBar.jsx';
 import { buildCommands } from './lib/commandPalette.js';
 import { visibleTools } from './components/tools/registry.js';
 import Icon from './components/Icon.jsx';
@@ -268,6 +270,7 @@ export function MainList({
   collapsed: collapsedProp,
   toggleExpand: toggleProp,
   setAllCollapsed: setAllProp,
+  selection = null,
 }) {
   const today = dayjs().format('YYYY-MM-DD');
   // 收起态按 stableId 存（运行时 id 每次解析现算，拿它当键一切换视图就丢）。
@@ -327,6 +330,23 @@ export function MainList({
     [nesting, expandable, visibleIds]
   );
 
+  // 本屏真正铺出来的顺序（多选区间、Ctrl+A 全选都按它算）。
+  // 必须与下面各分支的渲染同源：Shift 选中的那一段要和眼睛看到的顺序一致。
+  // 「今天」按分组渲染（逾期 → 今天到期 → 无日期），其余视图走 nestChildren + 收起过滤。
+  const renderedIds = useMemo(() => {
+    if (store.view === 'done') return [];
+    if (store.view === 'today') {
+      const groups = todayGroups(visible, today, nesting);
+      const pick = (list) => filterCollapsed(list, nesting, collapsed);
+      return [
+        ...pick(groups.overdue),
+        ...pick(groups.dueToday),
+        ...pick(groups.noDate),
+      ].map((t) => t.id);
+    }
+    return filterCollapsed(nestChildren(visible, nesting), nesting, collapsed).map((t) => t.id);
+  }, [visible, nesting, collapsed, store.view, today]);
+
   const rowProps = useCallback(
     (t, childTail = false) => {
       const kids = childProgress(nesting, t.stableId);
@@ -345,9 +365,13 @@ export function MainList({
         onToggleExpand: canExpand ? () => toggleExpand(key) : null,
         childLast: childTail,
         parentHigh: Boolean(parentTask && parentTask.priority === 'A'),
+        // 多选：行只报「我选没选中」与「这次点击是什么手势」，
+        // 区间怎么算由 MainList 用本屏渲染顺序决定（见 renderedIds）。
+        multiSelected: selection ? selection.has(t.id) : false,
+        onSelectGesture: selection ? (mode) => selection.gesture(renderedIds, t.id, mode) : null,
       };
     },
-    [nesting, canExpandTask, depthOf, collapsed, toggleExpand, store.todoEntries]
+    [nesting, canExpandTask, depthOf, collapsed, toggleExpand, store.todoEntries, selection, renderedIds]
   );
 
   // 组头的一键按钮只作用于本屏真有可展开子项的父任务。
@@ -736,6 +760,17 @@ export default function App() {
   }, [store.search, store.setSearch]);
   // 折叠态提到 App：主列表渲染、↑↓ 导航、顶栏「共 N 项」三处读同一份。
   const { collapsed, toggleExpand, setAllCollapsed } = useRowCollapse();
+  // 多选：视图状态，不落盘。运行时 id 每次解析现算，所以集合要按当前列表剔一遍。
+  const selection = useSelection();
+  useEffect(() => {
+    selection.prune(store.todoEntries.map((e) => e.id));
+    // selection.prune 是稳定 useCallback；依赖只跟 entries 走，避免每帧空跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.todoEntries]);
+  const selectedTasks = useMemo(
+    () => store.todoEntries.filter((e) => e.kind === 'task' && selection.has(e.id)),
+    [store.todoEntries, selection]
+  );
   // 列表显示模式（列表 / 日历）：外观**偏好**走 configStore，不进 todo.txt（红线③）。
   // 2026-11-11 起偏好与「此刻实际用哪种布局」分开：窄边只临时改布局，永不写盘。
   const [preferredMode, pickListMode] = useListMode();
@@ -1005,6 +1040,11 @@ export default function App() {
     },
     onSearch: openSearch,
     onMove: moveSelection,
+    // 多选：X 切换当前选中行、Ctrl+A 全选本屏（与 ↑↓ 同一份顺序）。
+    onSelect: () => {
+      if (store.focusedId) selection.toggle(store.focusedId);
+    },
+    onSelectAll: () => selection.selectAll(orderedIds),
     onEdit: () => {
       if (store.focusedId && !focusedIsChild) store.openEditor(store.focusedId);
     },
@@ -1018,6 +1058,7 @@ export default function App() {
         searchOpen,
         search: store.search,
         focusedId: store.focusedId,
+        multi: selection.count,
       });
       if (action === 'close-editor') store.closeEditor();
       else if (action === 'close-search') {
@@ -1025,7 +1066,8 @@ export default function App() {
         // 不要拆成两次 —— 那样第一次按下去会像「没关干净」。
         closeSearch();
         store.setFocusedId(null);
-      } else if (action === 'clear-selection') store.setFocusedId(null);
+      } else if (action === 'clear-multi') selection.clear();
+      else if (action === 'clear-selection') store.setFocusedId(null);
       else if (action === 'hide-to-tray') hideToTray(store.saveNow);
     },
     onUndo: store.undo,
@@ -1203,6 +1245,11 @@ export default function App() {
                       <QuickAdd store={store} inputRef={store.quickAddRef} />
                       <SortModeButton store={store} />
                     </div>
+                    <SelectionBar
+                      tasks={selectedTasks}
+                      store={store}
+                      onClear={selection.clear}
+                    />
                     <LayoutNotice
                       state={layoutNotice}
                       onUseCalendar={() => setOverride('calendar')}
@@ -1214,6 +1261,7 @@ export default function App() {
                       collapsed={collapsed}
                       toggleExpand={toggleExpand}
                       setAllCollapsed={setAllCollapsed}
+                      selection={selection}
                     />
                   </div>
                 )}

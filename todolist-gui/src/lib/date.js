@@ -50,3 +50,21 @@ export function shiftDate(value, days, fallback = null) {
   if (!Number.isFinite(n)) return base;
   return dayjs(base).add(Math.trunc(n), 'day').format('YYYY-MM-DD');
 }
+
+/**
+ * 「顺延 N 天」的截止日：原来有截止日就从它往后推，原来没有就从今天起算。
+ *
+ * 没有截止日的任务顺延 = 明天，而不是「今天 + 1」这种绕口令：用户点「顺延 1 天」
+ * 的语义是「这件事先放一放」，从没排期直接落到明天最接近这个意图。
+ * 两个锚点都非法时返回 null（调用方据此不改这一条，而不是写一个假日期进 todo.txt）。
+ *
+ * @param {string|null} due    任务当前的 due（可能是 null / 非法值）
+ * @param {string} today       今天（YYYY-MM-DD）
+ * @param {number} [days=1]
+ * @returns {string|null}
+ */
+export function postponeDue(due, today, days = 1) {
+  const base = isIsoDate(due) ? due : isIsoDate(today) ? today : null;
+  if (!base) return null;
+  return shiftDate(base, days);
+}
