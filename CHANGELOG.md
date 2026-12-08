@@ -1,5 +1,41 @@
 # 更新日志
 
+## v1.9.0 · 未发布（交互效率：命令面板 / 批量操作 / 全局捕获 / 非模态反馈 / 工具收纳）
+
+**一句话**：把「找得到、选得中、批量改」这三件事做成一等公民 —— 命令面板一处输入同时搜任务、切视图、跑动作；列表支持多选与批量操作；全局热键在任何应用里都能唤起快速添加；外部修改冲突不再弹窗打断；工具墙从主导航退到单列入口。版本号仍停在 1.8.0，打 tag 时统一 bump。
+
+### 命令面板（Ctrl / Cmd + K）
+
+- 新增 `lib/commandPalette.js`（纯函数）：构造「视图 / 动作 / 工具」三组命令、按输入过滤、键盘光标环绕；任务命中复用 `sortFilter.searchMatch`，与列表搜索同一套匹配口径。
+- 新增 `components/CommandPalette.jsx`：挂 body 的浮层，↑↓ 移动 · Enter 执行 · Esc 关闭，按键 `stopPropagation` 不漏给全局键；关掉后焦点还给打开前的控件（执行过命令则不抢）。
+- 任何页面、任何输入框里都能唤起；面板开着时列表全局键整体禁用。工具可逐个直达（走 `ToolsPage` 的 `request`，`seq` 去重）。
+- 样式沿用浮层令牌（`surface` / `border-strong` / `sh-3` / `sel`），分组名用 10px mono 刻度。
+
+### 就地编辑与批量操作
+
+- 双击（含慢双击）改为行内改标题；`clickTiming` 只判「是不是双击」，不再绑定动作。编辑浮窗的入口收敛为 E / Enter / 右键「编辑…」/ 行内铅笔。
+- 新增 `lib/selection.js` + `hooks/useSelection.js`（视图状态，不落盘）：Ctrl/Cmd + 点击切换、Shift + 点击区间（按本屏渲染顺序）、普通点击清空；X 切换当前行、Ctrl+A 全选本屏、Esc 先收多选（`resolveEscape` 新增 `clear-multi` 层）。
+- 新增 `components/SelectionBar.jsx`：优先级 / 日期 / 完成 / 删除 / 取消。批量写入全部走现有 `updateTask` / `toggleComplete` / `deleteTask` 链路；`toggleComplete` 新增 `opts.silent`，批量完成不再弹 N 条 toast，改给一条带「撤销」的汇总 toast。
+- 右键菜单新增「顺延 1 天」，日期语义收在 `lib/date.js` 的 `postponeDue`（有截止日从它往后推，没有从今天起算＝明天）。
+
+### 全局快速捕获（CmdOrCtrl + Shift + T）
+
+- 壳新增 `tauri-plugin-global-shortcut`，热键在 **Rust 侧**注册（`register_quick_capture`）：按下后把主窗口唤到前台并 emit `shell://quick-capture`；松开事件不响应。
+- `CmdOrCtrl` 在 macOS 解析成 ⌘、其它平台解析成 Ctrl，一条字符串覆盖两端。
+- 前端 `hooks/useQuickCapture.js` 收到事件后切回列表并聚焦快速添加（按帧重试到输入框挂上）；落盘仍走 `QuickAdd → store.addTask`，不新增写入路径。
+- 最小权限：不给前端 global-shortcut 权限（该插件 default 权限集为空，`capabilities` 未新增条目）；`--reminder` 无界面实例不注册热键。
+
+### 非模态反馈
+
+- 外部修改冲突由阻塞弹窗改为右下角提示条（`components/ConflictNotice.jsx`，`role=alert`、不抢焦点、不自动消失），两个决定与各自的 store 解决函数不变；垫在 toast 之上。
+- Esc 在冲突期间仍然什么都不做（`resolveEscape` 的 `stay`）；Ctrl+Z 等全局快捷键照常可用。保存失败与撤销本来就是 toast。
+
+### 工具收纳
+
+- 主导航（`.tabs-group`）只留「列表」一个页签；工具改为活动栏里的一枚单列入口（`.rail-tools`，紧邻设置），Ctrl+2 仍直达。
+- 应用菜单「页面」组补「工具」项（`appMenu` 接受可选的 `on.openTools`）；命令面板里每个工具可直达，工具墙退成兜底入口。
+- `qa-tools` 的外壳断言同步为「页签数 1 + 活动栏存在工具入口」。
+
 ## v1.8.0 · 2026-12-08（门禁 + 数据语义 + 番茄钟 / 计算器 + 独立窗口）
 
 **一句话**：把「绿」重新变成可信的事实 —— 对比度门禁按选择器覆盖三档皮肤 × 明暗 6 套令牌、Hooks 门禁改 AST、完整性守卫拦下 `.skip`；随后修掉体检 B2 的五条 P1：日期合法性、长逾期重复链、备注页头、提醒误报与撤销身份；工具墙新增能后台计时的番茄钟与标准四则计算器，并支持把这两个工具放进独立窗口。五处版本号已同步到 1.8.0。
