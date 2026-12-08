@@ -44,3 +44,17 @@ __pycache__/
 
 # ---- macOS 杂物（Finder 元数据，不入库）----
 .DS_Store
+
+# ---- 交付物与未归档实拍（不入库）----
+# deliverables/：NSIS 安装包二进制（Worktodolist_<版本>_x64-setup.exe）与外部评审/补丁方案文档。
+# 二进制安装包绝不能进仓库；文档属外部交付件，也不与源码混放。
+deliverables/
+# docs/design/assets/2026-11-23-*：本轮未归档的实拍截图（侧栏分组 / 侧栏宽度 /
+# 列表子任务与行内快捷 / 编辑栏 / 行内编辑），没有任何文档引用它们，暂不入库。
+# 已入库的其它 assets 目录不受影响（gitignore 只对未跟踪文件生效）。
+# 需要补档时删掉下面五行再 `git add -f`。
+docs/design/assets/2026-11-23-侧栏分组/
+docs/design/assets/2026-11-23-侧栏宽度/
+docs/design/assets/2026-11-23-列表子任务与行内快捷/
+docs/design/assets/2026-11-23-编辑栏/
+docs/design/assets/2026-11-23-行内编辑/
