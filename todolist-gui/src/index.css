@@ -8886,3 +8886,105 @@ mark {
 .standalone-app[data-tool="pomodoro"] .pomodoro-ring {
   width: min(74%, 440px);
 }
+
+/* ============================================================================
+   命令面板（Ctrl / Cmd + K）
+   ----------------------------------------------------------------------------
+   一处输入同时搜任务、切视图、跑动作。它盖在内容之上，但不是编辑浮窗那种
+   「保存 / 放弃」阻塞层：没有遮罩动画以外的拦截，关掉就回到原处。
+   视觉沿用浮层那一套（surface + border-strong + sh-3），不另造风格；
+   分组名用 10px mono 刻度，与设置页 / 读数行的刻度头同一口径。
+   ========================================================================== */
+.cmd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--sp-6) var(--sp-4);
+  background: var(--overlay);
+}
+
+.cmd-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(60vh, 480px);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-3);
+  overflow: hidden;
+}
+
+.cmd-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  color: var(--muted);
+  border-bottom: 1px solid var(--row-line);
+}
+
+.cmd-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.cmd-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-1) 0 var(--sp-2);
+}
+
+.cmd-group-name {
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  color: var(--muted);
+  font-family: var(--font-mono-cjk);
+  font-size: var(--fs-3xs);
+}
+
+.cmd-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.cmd-item.is-active {
+  background: var(--sel);
+}
+
+.cmd-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cmd-item-hint {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.cmd-empty {
+  padding: var(--sp-4) var(--sp-3);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}

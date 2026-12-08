@@ -39,6 +39,9 @@ import LayoutNotice from './components/LayoutNotice.jsx';
 import EditDrawer from './components/EditDrawer.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
 import ToolsPage from './components/tools/ToolsPage.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
+import { buildCommands } from './lib/commandPalette.js';
+import { visibleTools } from './components/tools/registry.js';
 import Icon from './components/Icon.jsx';
 import { WindowControls, WindowResizeHandles } from './components/WindowChrome.jsx';
 
@@ -770,6 +773,18 @@ export default function App() {
   const tabSwitching = useTabSwitch(tab);
   // 设置是独立页面，不占页签：打开时主内容整体让位，Esc / 「返回」退出。
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 命令面板（Ctrl/Cmd + K）：视图 / 动作 / 工具 / 任务一处输入。
+  // 开关放在 App：面板里的命令要动这里的页签、设置页与日历模式。
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // 工具直达：命令面板点某个工具 → ToolsPage 的 request（seq 让同一个工具再点一次也是新信号）。
+  const [toolsRequest, setToolsRequest] = useState(null);
+  const toolsSeq = useRef(0);
+  const openTool = useCallback((id) => {
+    toolsSeq.current += 1;
+    setSettingsOpen(false);
+    setTab('tools');
+    setToolsRequest({ id, seq: toolsSeq.current });
+  }, []);
   const isCalendar = tab === 'list' && !settingsOpen && effectiveMode === 'calendar';
   // 三处开关显示「用户选的」偏好；只有主区渲染、面包屑、计数、快捷键分派读有效布局。
   const layoutNotice = noticeState({
@@ -839,6 +854,52 @@ export default function App() {
     addSeq.current += 1;
     setCalAdd({ date, seq: addSeq.current });
   };
+  // 命令面板的静态清单（纯函数构造，lib/commandPalette.js 已单测）。
+  // 任务那一组由面板自己按输入追加 —— 这里只交「能去哪 / 能做什么」。
+  const paletteCommands = useMemo(
+    () =>
+      buildCommands({
+        tools: visibleTools(),
+        on: {
+          selectView: (v) => {
+            goTab('list');
+            store.selectView(v);
+            if (preferredMode === 'calendar') pickMode('list');
+          },
+          pickListMode: (m) => {
+            goTab('list');
+            pickMode(m);
+          },
+          newTask: () => {
+            goTab('list');
+            if (isCalendar) createOnDay(calDay);
+            else if (store.quickAddRef.current) store.quickAddRef.current.focus();
+          },
+          openSearch: () => {
+            goTab('list');
+            openSearch();
+          },
+          openSettings: () => setSettingsOpen(true),
+          openTools: () => goTab('tools'),
+          openTool,
+          undo: () => store.undo(),
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isCalendar, calDay, preferredMode, openTool, openSearch, store]
+  );
+  // 面板里点一条任务 = 跳到它：回到列表布局 + 「全部」视图（保证这一条一定在屏上），
+  // 选中态由 TaskRow 自己滚进可视区。
+  const pickTaskFromPalette = useCallback(
+    (task) => {
+      goTab('list');
+      pickMode('list');
+      store.selectView('all');
+      store.setFocusedId(task.id);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store]
+  );
   const { openMenu } = useContextMenu();
   // macOS 用 overlay 标题栏、Windows 用自绘标题栏，都把上下文条抬到窗口第一行；
   // 浏览器与 Linux 保留各自的原生窗口框，不为了统一外观去换掉系统的命中测试。
@@ -935,7 +996,8 @@ export default function App() {
   useHotkeys({
     // 设置页打开时禁用全局快捷键 —— 否则在设置里按 Esc 会顺手清掉列表页的搜索词。
     // 编辑浮窗打开时也禁用：e / n 不该穿透到浮窗后面的列表（Esc / 回车由浮窗自己处理）。
-    enabled: tab === 'list' && !settingsOpen && !store.editingTask,
+    // 命令面板开着时同样禁用：面板自己收 ↑↓ / Enter / Esc，全局键不该在背后偷跑。
+    enabled: tab === 'list' && !settingsOpen && !store.editingTask && !paletteOpen,
     onNew: () => {
       // 日历里的 n = 在选中那天新建（预填 due:），列表里照旧聚焦快速添加。
       if (isCalendar) createOnDay(calDay);
@@ -970,11 +1032,17 @@ export default function App() {
   });
 
   // 设置页的全局快捷键：Ctrl+, 打开、Esc 退出；Ctrl+1/2 在两个页签之间切换；
-  // Ctrl+B 折叠 / 展开侧栏（只在列表页有意义）。
+  // Ctrl+B 折叠 / 展开侧栏（只在列表页有意义）；Ctrl/Cmd+K 命令面板。
   // 这几条与页签无关（工具页里也能直接开设置、直接跳页）。
   useEffect(() => {
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey) {
+        if (e.key.toLowerCase() === 'k') {
+          // 命令面板：任何页面、任何输入框里都能唤起（它是组合键，不抢打字）。
+          e.preventDefault();
+          setPaletteOpen((v) => !v);
+          return;
+        }
         if (e.key === ',') {
           e.preventDefault();
           setSettingsOpen(true);
@@ -1086,7 +1154,7 @@ export default function App() {
               onPickTheme={pickThemeMode}
             />
           ) : tab === 'tools' ? (
-            <ToolsPage snapshot={snapshot} store={store} />
+            <ToolsPage snapshot={snapshot} store={store} request={toolsRequest} />
           ) : (
             <>
               <Sidebar
@@ -1167,6 +1235,13 @@ export default function App() {
       <EditDrawer store={store} />
       <Toast toast={store.toast} onClose={store.dismissToast} />
       {store.conflict && <ConflictModal store={store} />}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        commands={paletteCommands}
+        tasks={store.todoEntries}
+        onPickTask={pickTaskFromPalette}
+      />
       {isWindowsShell && <WindowResizeHandles />}
     </div>
   );
