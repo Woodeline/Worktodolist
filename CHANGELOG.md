@@ -1,5 +1,68 @@
 # 更新日志
 
+## v1.8.0 · 未发布（门禁 + 数据语义 + 番茄钟 / 计算器 + 独立窗口）
+
+**一句话**：把「绿」重新变成可信的事实 —— 对比度门禁按选择器覆盖三档皮肤 × 明暗 6 套令牌、Hooks 门禁改 AST、完整性守卫拦下 `.skip`；随后修掉体检 B2 的五条 P1：日期合法性、长逾期重复链、备注页头、提醒误报与撤销身份；工具墙新增能后台计时的番茄钟与标准四则计算器，并支持把这两个工具放进独立窗口。五处版本号仍停在 1.7.1，打 tag 时统一 bump。
+
+### 新工具 · 番茄钟
+
+- 工具墙新增「专注」分组：顶部三段模式 **专注 25 / 短休息 5 / 长休息 15**，手动切换即暂停并回到满时长；每完成 4 个番茄自动切到长休息。中央是大号 mono 读数 + 圆环 + `#轮次`，底部只留重置 / 红色主按钮 / 跳过。
+- 计时状态在模块级 store（`hooks/usePomodoro.js`），离开工具页后继续走；结束时不在此页弹系统通知（Tauri `notify`），在本页且窗口在前台则用页内 toast。
+- 以 `endsAt` 绝对时间戳为准，`setInterval` 只负责重绘；休眠 / 切页 / 刷新不漂移。存档走 `toolStorage`（`todolist.tool.pomodoro.v2`），不写 todo.txt。
+- 视觉按参考稿落地：暖粉舞台 + 28px 圆角 + 红色主按钮；颜色走 `--pomo-*` 令牌（明暗两套，不随三档皮肤换，与 `--chart-*` 同一先例），没有说明文字和打卡徽章。
+
+### 新工具 · 计算器
+
+- 状态机移植自 `andrewagain/calculator`（原 `ahfarmer/calculator`，MIT）：保留 `calculate` / `operate` / `isNumber` 的 `{ total, next, operation }` 增量模型，四则、百分比、正负号、退格，结果用 `big.js` 十进制精度（`0.1 + 0.2 = 0.3`）。
+- 显示为凹槽读数 + 上方进行中算式；除以 0 进错误态（下一次数字 / AC 恢复），长结果收成可读读数；键帽 4×5，等号走 accent。
+- 键盘：数字 / `+ - * /` / Enter / Backspace / C / `%` / F9；历史回填后焦点回到 body。
+- 历史走 `toolStorage`（`todolist.tool.calculator.v1`），最多 20 条，可清空、点回填；不写 todo.txt。
+- 新增依赖 `big.js@^7.0.1`（MIT）；工具墙「工程计算」组。
+
+### 独立工具窗口（2026-11-29）
+
+- 工具页头新增「独立窗口」按钮，只给 registry 里显式声明 `standalone: true` 的番茄钟 / 计算器。壳命令 `open_tool_window` 创建或聚焦 `tool-pomodoro`（520×640）/ `tool-calculator`（460×620）；同一个 `index.html?standalone=<id>` 由 `StandaloneApp` 只渲染工具本体，不挂侧栏 / 工具墙。
+- 独立窗使用原生标题栏，点 X 只关自己；主窗口的「关窗到托盘」握手只拦 `main`。新增 `capabilities/tool-windows.json`，独立窗只拿基础 IPC 与通知权限。
+- **番茄钟独立窗三档构图**（2026-11-29）：标准窗（≥520×560）保留圆环 + 三段模式 + 底栏；中等窗（≤519 宽或 ≤559 高）圆环退场，改成一条线性进度；迷你窗（≤379 宽或 ≤279 高）只留模式 / 大读数 / 进度 / 播放+重置 / 展开。不是等比缩放，窗口拖到不同尺寸时构图会变。
+- 标准 / 中等窗右上角有「收起为迷你窗口」，迷你窗右上角有「展开」；迷你窗默认 300×170（最小 280×150），标准 520×640。上次的紧凑 / 标准状态存 `worktodolist.tool-window-mode.v1`，主窗重开独立窗时按上次尺寸。
+- **番茄钟跨窗口单 owner**：独立窗每 2s 写 `todolist.pomodoro.owner.v1` 心跳；主窗看到就停表并显示「正在独立窗口中运行」，心跳消失或 6s 超时后从存档重载并恢复。计算器没有计时状态，不参与这套协议。
+
+### 两个新工具的收口（2026-11-29 晚）
+
+- **计算器**：修掉有运算符待算时 `2 + 0 5` 拼出 `05` 的输入 bug；`±` 直接翻输入串的符号，`0.` 不再被数值往返吃掉；错误态下退格也能恢复；小键盘逗号当小数点。算式与历史并成一个 reducer（一次按键要么整体生效，要么原地不动），不再在渲染期写 `stateRef`；历史读档只认结果能当数字读的条目并去掉相邻重复；`operate` 缺操作数直接报错，不再悄悄代入 0 / 1。显示屏右上新增「复制结果」（`copy` 图标）。
+- **番茄钟**：自然结束与手动跳过共用纯函数 `advance`（`lib/pomodoro.js`），跨午夜那段算进新的一天、长休按新一天的计数判定——原先只有自然结束走这套规则，跳过跨午夜会算错。store 加载只留一份实现；到点落盘前再确认一次独立窗主权，两边同时到点不再有双写窗口。空闲且满时长时重置键压淡不可点；焦点不在输入框 / 按钮上时空格即开 / 暂。
+- **独立窗口**：`resize_tool_window` 改尺寸时窗口中心钉在原地，不再跳回屏幕中央；两处窗口规格收成一张表 `tool_window_spec`。
+
+### B0-2 门禁判定力
+
+- **对比度覆盖全部皮肤投影**：新增 `scripts/qa-token-sets.mjs`，按 `:root[data-skin][data-theme]` 选择器还原「原版 / 素纸 / 夜航 × 浅色 / 深色」6 套令牌，462 组校验（正文 / 控件 / 旗标 / chip / 色阶）全量跑；不再按节标题定位，章节重排也不会失效。皮肤暗块漏写皮肤明块改过的令牌时直接判红。
+- 门禁上线即抓到 6 处真实不达标并修值（不动阈值）：素纸浅色 `--muted #666258`、素纸深色 `--muted #9d9687`、夜航浅色 `--muted #625c4c` / `--accent #825d1b`、夜航深色 `--muted #9d9687`。
+- `qa-typography` 增加「皮肤令牌块不得私设 `--font-`」。
+- **Hooks 门禁改 AST**：`qa-hooks` 走 `@babel/parser`，判定「同一函数体内提前 return 之后出现 Hook 调用」，花括号 / 多行条件 / 无分号 / 缩进 4 都能拦住；扫描面扩到 `src/**/*.{js,jsx}`（98 个文件，含 lib），并内置 5 条自检用例，门禁自己坏了会先红。
+- **完整性守卫拦跳过**：`assert-tests` 读取 `numPendingTests` / `numTodoTests`，`.skip` / `.todo` / 空测试文件一律失败，并补 `Unhandled Rejection` 检测。已用临时跳过探针验证：guard 会报「1 个用例被跳过」并退出 1。
+
+### B2 数据语义（体检 P1）
+
+- **R-04 / R-37 日期契约收敛**：新增 `src/lib/date.js`（`isIsoDate` / `isValidDate` / `isValidRemind` / `shiftDate`），`todoParser` / `dateField` / `todoOps` / `recurrence` / `calendar` 不再各写一套。`due:` / `t:` 与 `rem:` 同构：只有真实历法日期才当日期用，非法值**原样留在 `extraTags`**，不当日期用、不丢数据；序列化往返稳定。含非法 `due:` 的旧任务会从日期视图 / 日历里退出，在编辑浮窗里以标签形式保留。
+- **R-03 长逾期重复链**：`nextDueDate` 对天 / 周先算 n0 再探测，星期型从「anchor 与今天的较晚者」起 7 天内必中，月度型先按已过月数跳到今天附近；`MAX_STEPS` 只作保险。`due=2020-01-01 / today=2026-11-20 / rec:+1d` 现在正确返回 2026-11-21，不再完成即断链。
+- **R-07 备注页头**：删空最后一条备注时只收走 `## <id>` 节，用户自己写的说明头保留；没有既有文件时仍不凭空造文件。
+- **R-06 / R-49 Rust 提醒**：`collect` 与 `collect_due` 共用 `should_skip`（空行 / `#` 注释 / `x ` 完成行都不提醒）；`remind-fired.txt` 截断前按 `|` 后的 rem 时刻排序，保留最近 1000 条，不再按 hash 伪随机丢弃。
+- **R-05b / R-46 撤销身份**：撤销记录改存稳定身份（stableId → 原文行 → 运行时 id），完成记录同时保存 `doneKey`（done.txt 完成行）与 `spawnedKey`（下一次实例）；新增记录删掉从未读取的 `todoIndex`，`toolStorage.saveToolMeta` 的死三元一并清掉。
+
+### 夜航悬停动作槽（2026-12-07）
+
+- 修「夜航主题悬停列表行不弹编辑 / 旗标 / 今天 / 删除四枚按钮」：按钮其实浮出了，但夜航读数行行内右对齐常驻，与按钮同落右端，四枚图标压在日期 / 分类上读成一团乱码。给夜航读数行让出一条固定动作槽（`@media (hover: hover)` 下 `margin-right: calc(var(--row-quick-w) + var(--sp-2))`），右缘止于按钮左侧；读数全程常驻、行高与相邻行零变化，触屏不浮按钮也不留空槽。`TaskRow.test.jsx` 新增契约钉住动作槽与悬停揭示规则。
+
+### 开机启动（2026-12-08）
+
+- 设置页「数据」分类新增「启动」节，一枚 `role="switch"` 的开机启动开关；状态登记在操作系统里（Windows 注册表 / macOS LaunchAgent / Linux autostart），读也走壳，不在 configStore 另存一份。登记失败时开关保持原状，不假装切过去。
+- 壳侧接入官方 `tauri-plugin-autostart`（macOS 走 LaunchAgent，不申请自动化权限），`capabilities/default.json` 放行 `autostart:default`；前端 `src/lib/autostart.js` 直接 `invoke('plugin:autostart|enable' / '|disable' / '|is_enabled')`，不引 npm 包，与 `runtime.js` 的零依赖 IPC 同一口径。
+- 开关样式 `.settings-toggle` / `.settings-toggle-knob` 只用语义令牌（关 `--surface-3`、开 `--accent` + `--accent-fg` 圆钮），圆钮走 transform，轨道尺寸零变化；触屏档撑到 44×26。
+
+### 验证
+
+`npm test` 68 文件 / 1061 用例、`test:guard` 68 / 1061（跳过 0）、`test:ui`（对比度 510 组 0 失败 + 排版 20/20 + Hooks 103 文件）、`test:settings` 64/64、`test:responsive` 37 档 / 665 项、`test:tools` 75/75、`test:attack` 46/46、`npm run build` 全绿；Rust `cargo test --lib` 20/20；macOS 覆盖安装（含独立窗口壳与三档番茄钟构图）。
+
 ## v1.7.1 · 2026-11-25（列表编辑、快捷操作与子任务收口）
 
 **一句话**：行内标题编辑改成下划线输入、快捷图标补齐焦点态、排序图标从上下文条移到快录条右端（11-23）；子任务收回只读、勾选框改方形、今日 / 即将到期给高优先级行铺淡红、日志里的已完成行可撤回（11-25）。
