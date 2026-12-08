@@ -324,6 +324,8 @@ async function main() {
     return {
       tabs: window.__qa('.tabs-group .tab').map((b) => b.textContent.trim()),
       tabCount: window.__qa('.tabs-group .tab').length,
+      // 2026-12-08：工具不再是页签，是活动栏里的一枚单列入口
+      toolsEntry: !!q('.rail-tools'),
       wall: !!q('.tools-wall'),
       cards: !!grid,
       search: !!q('.tools-wall-search input'),
@@ -340,7 +342,11 @@ async function main() {
       overflow: document.documentElement.scrollWidth - window.innerWidth,
     };
   })()`);
-  check('顶栏是两个页签，且第二项是「工具」', shell.tabCount === 2 && shell.tabs[1] === '工具', JSON.stringify(shell.tabs));
+  check(
+    '主导航只剩「列表」一个页签，工具是活动栏单列入口',
+    shell.tabCount === 1 && shell.tabs[0] === '列表' && shell.toolsEntry === true,
+    JSON.stringify({ tabs: shell.tabs, toolsEntry: shell.toolsEntry })
+  );
   check('卡片墙结构到位（墙 / 网格 / 搜索，无旧左栏残留）', shell.wall && shell.cards && shell.search && !shell.navFoot, JSON.stringify({ wall: shell.wall, cards: shell.cards, search: shell.search, navFoot: shell.navFoot }));
   check('墙态不挂工作区（点卡片才进工具）', shell.pane === false, `pane=${shell.pane}`);
   check(

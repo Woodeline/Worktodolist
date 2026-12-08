@@ -50,12 +50,19 @@ export function buildAppMenuItems({
       }, { accel: '/' }),
       item('撤销上一步', safe(store.undo), { accel: 'Ctrl+Z' }),
     ]),
-    sub('页面', tabs.map(([id, label], i) =>
-      item(label, safe(on.changeTab && (() => on.changeTab(id))), {
-        accel: `Ctrl+${i + 1}`,
-        checked: tab === id,
-      })
-    )),
+    sub('页面', [
+      ...tabs.map(([id, label], i) =>
+        item(label, safe(on.changeTab && (() => on.changeTab(id))), {
+          accel: `Ctrl+${i + 1}`,
+          checked: tab === id,
+        })
+      ),
+      // 工具自 2026-12-08 起不再是主导航页签（主导航只留待办主视图）：
+      // 它在这里保留一个入口，Ctrl+2 仍然直达；命令面板里还能逐个工具直达。
+      ...(typeof on.openTools === 'function'
+        ? [item('工具', safe(on.openTools), { accel: 'Ctrl+2', checked: tab === 'tools' })]
+        : []),
+    ]),
     sub('列表视图', LIST_VIEW_ITEMS.map(([v, label]) =>
       item(label, () => {
         if (on.changeTab) on.changeTab('list');

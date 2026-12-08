@@ -425,7 +425,7 @@ function AppShell({
 
   return (
     <div className="app">
-      <Tabs tab={tab} onChange={() => {}} store={s} onOpenSettings={() => {}} {...themeStage} />
+      <Tabs tab={tab} onChange={() => {}} store={s} onOpenSettings={() => {}} onOpenTools={() => {}} {...themeStage} />
       <div className="workspace">
         {/* 侧栏开关自 2026-10-18 起在页眉最左（仅列表页）。
             styleguide 是静态舞台，折叠状态恒为展开、点击空转 ——
@@ -833,6 +833,7 @@ function SettingsStage() {
         onChange={() => {}}
         store={store}
         onOpenSettings={() => {}}
+        onOpenTools={() => {}}
         {...themeStage}
       />
       <div className="workspace">

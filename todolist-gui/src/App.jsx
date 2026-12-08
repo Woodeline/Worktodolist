@@ -49,11 +49,11 @@ import { visibleTools } from './components/tools/registry.js';
 import Icon from './components/Icon.jsx';
 import { WindowControls, WindowResizeHandles } from './components/WindowChrome.jsx';
 
-// 两个页签是同一层级的"工作区"：列表（看）、工具（算）。
-// 顺序即 Ctrl+1 / 2 的绑定顺序，也是左侧活动栏自上而下的顺序。
+// 主导航只留待办主视图（2026-12-08）：工具墙从「与列表平级的页签」收成活动栏里的一枚
+// 单列入口，命令面板里还能逐个工具直达。Ctrl+2 仍然直达工具页（肌肉记忆不变）。
+// 顺序即 Ctrl+1 的绑定顺序，也是左侧活动栏自上而下的顺序。
 export const TABS = [
   ['list', '列表'],
-  ['tools', '工具'],
 ];
 
 // 活动栏是纯图标：图标只负责"认出是哪个区"，文字交给悬停提示。
@@ -522,6 +522,7 @@ export function Tabs({
   onChange,
   store,
   onOpenSettings,
+  onOpenTools,
   alwaysOnTop,
   onToggleTop,
   themeMode,
@@ -565,6 +566,7 @@ export function Tabs({
         changeTab: onChange,
         pickListMode: onPickListMode,
         openSearch: onOpenSearch,
+        openTools: onOpenTools,
       },
     }));
   };
@@ -611,6 +613,19 @@ export function Tabs({
             <Icon name="settings" size={16} />
             <span className="tip">设置</span>
           </button>
+          {/* 工具：主导航只留待办主视图后，它是活动栏里唯一的工具入口（Ctrl+2）。 */}
+          {onOpenTools && (
+            <button
+              type="button"
+              className="tab rail-tools"
+              onClick={onOpenTools}
+              title="工具（Ctrl+2）"
+              aria-label="工具"
+            >
+              <Icon name={TAB_ICONS.tools} size={16} />
+              <span className="tip">工具</span>
+            </button>
+          )}
         </>
       )}
 
@@ -1092,10 +1107,15 @@ export default function App() {
           setSidebarCollapsed((v) => !v);
           return;
         }
-        const idx = '123'.indexOf(e.key);
-        if (idx >= 0 && idx < TABS.length) {
+        // Ctrl+1 = 列表；Ctrl+2 = 工具（工具不再是页签，但快捷键肌肉记忆保留）。
+        if (e.key === '1') {
           e.preventDefault();
-          goTab(TABS[idx][0]);
+          goTab('list');
+          return;
+        }
+        if (e.key === '2') {
+          e.preventDefault();
+          goTab('tools');
           return;
         }
       }
@@ -1160,6 +1180,7 @@ export default function App() {
         onChange={goTab}
         store={store}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenTools={() => goTab('tools')}
         alwaysOnTop={alwaysOnTop}
         onToggleTop={toggleAlwaysOnTop}
         themeMode={themeMode}

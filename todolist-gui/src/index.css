@@ -9100,3 +9100,9 @@ mark {
   border-color: var(--accent);
   color: var(--accent-fg);
 }
+
+/* --- 工具入口（2026-12-08）：主导航只留待办主视图后，工具是活动栏里的一枚单列按钮。
+       与应用菜单 / 设置同族（.tab），不套底色块；只补一点上间距，把三枚入口分成两组读。 --- */
+.rail-tools {
+  margin-top: var(--sp-1);
+}

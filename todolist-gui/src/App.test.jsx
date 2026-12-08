@@ -135,3 +135,24 @@ describe('列表折叠的数据流', () => {
     expect(src).not.toContain('notCollapsed');
   });
 });
+
+// 2026-12-08：工具墙收纳 —— 主导航只留待办主视图，工具是活动栏里的一枚单列入口。
+describe('活动栏：工具收纳', () => {
+  it('主导航只剩「列表」一个页签', () => {
+    expect(TABS).toEqual([['list', '列表']]);
+    const html = rail();
+    expect((html.match(/role="tab"/g) || []).length).toBe(1);
+  });
+
+  it('工具是活动栏单列入口，不在 .tabs-group 里', () => {
+    const html = rail({ onOpenTools: noop });
+    expect(html).toContain('class="tab rail-tools"');
+    expect(html).toContain('title="工具（Ctrl+2）"');
+    const group = html.slice(html.indexOf('tabs-group'), html.indexOf('rail-sep'));
+    expect(group).not.toContain('工具');
+  });
+
+  it('没接工具入口时不渲染那枚按钮（静态舞台不摆死按钮）', () => {
+    expect(rail()).not.toContain('rail-tools');
+  });
+});
