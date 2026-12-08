@@ -6,18 +6,27 @@
 //   B. 对真实 sortFilter.js 做边界/稳定性/安全性攻击
 //   C. 通过极简 React hooks 替身驱动【真实未改动的 useTodoStore.js】，攻击撤销链路
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseFile, serializeEntries, serializeTask, parseSingleLine } from '../src/lib/todoParser.js';
 import { compareAuto, searchMatch, sortTasks, todayGroups } from '../src/lib/sortFilter.js';
 
-// 真实数据目录：历史开发机在 WorkBuddy/todolist；数据随仓库整理已搬进仓库根目录。
-// 解析顺序：QA_DATA_DIR 环境变量 → 历史路径（存在才用）→ 仓库根目录（现有真源）。
-const HISTORIC_DIR = 'C:/Users/王佐成/WorkBuddy/todolist';
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
-const DIR =
-  process.env.QA_DATA_DIR ||
-  (existsSync(`${HISTORIC_DIR}/todo.txt`) ? HISTORIC_DIR : REPO_ROOT);
+// 数据来源（2026-12-08 修）：默认读仓库内固定的规范行 fixture（scripts/fixtures），保证任何
+// 机器、任何克隆状态下 A 段都跑同一份**非空**数据；要换成自己的真实数据目录，用 QA_DATA_DIR 覆盖。
+//
+// 旧实现是「QA_DATA_DIR → Windows 历史路径 → 仓库根」三级回退：仓库整理后根目录的 todo.txt /
+// done.txt 变成 0 字节占位，A 段六条往返断言退化成「空文件恒真」—— 门禁报绿，其实一条真实数据
+// 都没验过。现在默认 fixture，且数据源缺失 / 为空一律拒绝空跑（见 A 段前置断言）。
+const FIXTURE_DIR = path.join(import.meta.dirname, 'fixtures');
+const DIR = process.env.QA_DATA_DIR || FIXTURE_DIR;
+
+function readDataFile(name) {
+  try {
+    return readFileSync(path.join(DIR, name), 'utf8');
+  } catch {
+    return null;
+  }
+}
 const results = [];
 let failures = 0;
 function check(name, pass, detail = '') {
@@ -28,9 +37,20 @@ function check(name, pass, detail = '') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ───────────────────────── A. 真实数据往返等价 ─────────────────────────
-console.log('\n=== A. todoParser 真实数据往返等价 ===');
-const TODO_REAL = readFileSync(`${DIR}/todo.txt`, 'utf8');
-const DONE_REAL = readFileSync(`${DIR}/done.txt`, 'utf8');
+console.log('\n=== A. todoParser 往返等价（fixture / QA_DATA_DIR）===');
+const TODO_REAL = readDataFile('todo.txt');
+const DONE_REAL = readDataFile('done.txt');
+const dataReady =
+  TODO_REAL !== null && DONE_REAL !== null && TODO_REAL.trim() !== '' && DONE_REAL.trim() !== '';
+check('[前置] 数据源可读且非空', dataReady, `dir=${DIR}`);
+if (!dataReady) {
+  console.error(
+    `数据源不可用：${DIR}（需要非空的 todo.txt 与 done.txt）。` +
+      '默认应读 scripts/fixtures；要换真实数据请把 QA_DATA_DIR 指向含这两个文件的目录。',
+  );
+  console.log(`\n=== 汇总：${results.length - failures}/${results.length} 通过，${failures} 失败 ===`);
+  process.exit(2);
+}
 
 const SEMANTIC = [
   'kind', 'completed', 'completedAt', 'createdAt', 'priority', 'title',
@@ -127,9 +147,30 @@ for (const line of CANONICAL) {
   check(`[零损失] ${line.slice(0, 24)}…`, out === line, out === line ? '' : `got ${JSON.stringify(out)}`);
 }
 
-// 制表符/CRLF 归一化观察（非致命）
+// 制表符保真（2026-12-04 起）：标题内部的空白原样保留，不再被压成单空格。
+// 旧实现把 `\t` 归一化成空格 —— 用户只是在编辑浮窗里改了个日期，落盘时他排的版就变了。
 const tabOut = serializeTask(parseSingleLine('2026-09-20\t制表符任务'));
-check('[观察] 制表符被归一化为空格（语义等价，非字节等价）', tabOut === '2026-09-20 制表符任务', `got ${JSON.stringify(tabOut)}`);
+check('[零损失] 标题内制表符原样保留', tabOut === '2026-09-20\t制表符任务', `got ${JSON.stringify(tabOut)}`);
+
+// 标题内连续空格同样保真
+const gapOut = serializeTask(parseSingleLine('对齐  表格  列宽'));
+check('[零损失] 标题内连续空格原样保留', gapOut === '对齐  表格  列宽', `got ${JSON.stringify(gapOut)}`);
+
+// 非法 id: / parent: 不认作引用，但原样留档（不静默丢用户写的标签）
+{
+  const t = parseSingleLine('写周报 id:AB');
+  check(
+    '[不丢数据] 非法 id 不认作引用但原样保留',
+    t.stableId === null && serializeTask(t) === '写周报 id:AB',
+    `stableId=${t.stableId} out=${JSON.stringify(serializeTask(t))}`
+  );
+}
+
+// 空行保留成 blank 条目，整份往返不改写
+{
+  const text = '# 说明\n\n任务一\n';
+  check('[不丢数据] 空行整份往返保真', serializeEntries(parseFile(text)) === text, `got ${JSON.stringify(serializeEntries(parseFile(text)))}`);
+}
 
 // ───────────────────────── B. sortFilter 边界攻击 ─────────────────────────
 console.log('\n=== B. sortFilter 边界与安全 ===');
