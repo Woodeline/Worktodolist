@@ -15,37 +15,24 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildTokenSets } from './qa-token-sets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cssPath = path.resolve(here, '..', 'src', 'index.css');
-const css = readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = readFileSync(cssPath, 'utf8');
 
-function parseTokens(block) {
-  const out = {};
-  for (const m of block.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
-    out[m[1].trim()] = m[2].trim();
-  }
-  return out;
-}
-
-const lightMatch = css.match(/:root\s*\{([\s\S]*?)\}/);
-if (!lightMatch) {
-  console.error('[contrast] 没找到 :root 令牌块');
+// 每一档皮肤 × 明暗都是一个独立投影：原版 / 素纸 / 夜航 × 浅色 / 深色。
+// 过去只测基线两套，皮肤把 --text / --control-line 改淡了也全绿（R-16）。
+const { sets, issues } = buildTokenSets(css);
+if (issues.length) {
+  console.error('[contrast] 令牌层结构不完整，先修下面这些再谈对比度：');
+  for (const issue of issues) console.error('  · ' + issue);
   process.exit(1);
 }
-const darkMatch = css.match(/:root\[data-theme=["']dark["']\]\s*\{([\s\S]*?)\}/);
-if (!darkMatch) {
-  console.error(
-    '[contrast] 没找到 :root[data-theme="dark"] 令牌块 —— 暗色那一整套对比度这次一条也没测。\n' +
-      '  暗色令牌的选择器形状是本脚本的解析依据，改了样式记得同步改这里（档位解析在 lib/theme.js）。'
-  );
+if (sets.length < 2) {
+  console.error('[contrast] 没有解析出任何「皮肤 × 明暗」投影，令牌层可能整体换了写法。');
   process.exit(1);
 }
-
-const themes = {
-  '明色 (light)': parseTokens(lightMatch[1]),
-  '暗色 (dark) ': { ...parseTokens(lightMatch[1]), ...parseTokens(darkMatch[1]) },
-};
 
 // ---------- 颜色解析与 WCAG 计算 ----------
 function toRgb(value) {
@@ -164,6 +151,18 @@ const PAIRS = [
   // 相邻色块的区分度看的是明度差，不看 4.5 那种正文比值，所以下限取 1.12。
   ['chip-none-bg', 'surface', 1.12, 'chip·无 底色 / 普通格底（块与格必须两层）'],
   ['chip-none-bg', 'surface-2', 1.12, 'chip·无 底色 / 周末格底（混色问题）'],
+  // 番茄钟舞台（2026-11-26）：工具自有暖粉纸面 + 红色主按钮。
+  // 这组令牌不随皮肤换（与 --chart-* 同一先例），但仍要逐套跑 —— 皮肤换的是
+  // 压在上面的 --text / --muted / --text-2。
+  ['text', 'pomo-card', 4.5, '番茄钟读数 / 舞台'],
+  ['muted', 'pomo-card', 4.5, '番茄钟轮次 / 舞台'],
+  ['text-2', 'pomo-ring-track', 4.5, '番茄钟未选标签 / 胶囊轨道'],
+  ['text', 'pomo-active', 4.5, '番茄钟选中标签 / 选中底'],
+  ['pomo-start', 'pomo-card', 3, '番茄钟主按钮 / 舞台（图形边界）'],
+  ['pomo-start-fg', 'pomo-start', 3, '番茄钟主按钮图标 / 实心红'],
+  ['text-2', 'pomo-foot', 3, '番茄钟重置 / 跳过图标 / 底栏'],
+  // 计算器（2026-11-29）：错误读数压在凹槽显示的次级填充上
+  ['danger', 'surface-2', 4.5, '计算器错误读数 / 显示底'],
 ];
 
 // 装饰性发丝线：只划区域、不承担"控件是否存在"的信息，WCAG 无硬性要求。
@@ -188,9 +187,9 @@ const REFERENCE = [
 let failures = 0;
 let checks = 0;
 
-for (const [themeName, tokens] of Object.entries(themes)) {
-  if (!tokens) continue;
-  console.log(`\n=== ${themeName} ===`);
+for (const set of sets) {
+  const { tokens } = set;
+  console.log(`\n=== ${set.label} ===`);
   for (const [fgName, bgName, min, label] of PAIRS) {
     const fg = toRgb(tokens[fgName] || '');
     const bg = toRgb(tokens[bgName] || '');
@@ -210,14 +209,13 @@ for (const [themeName, tokens] of Object.entries(themes)) {
 }
 
 console.log('\n--- 装饰性线条（参考值，不设阈值） ---');
-for (const [themeName, tokens] of Object.entries(themes)) {
-  if (!tokens) continue;
+for (const set of sets) {
   for (const [fgName, bgName, label] of REFERENCE) {
-    const fg = toRgb(tokens[fgName] || '');
-    const bg = toRgb(tokens[bgName] || '');
+    const fg = toRgb(set.tokens[fgName] || '');
+    const bg = toRgb(set.tokens[bgName] || '');
     if (!fg || !bg) continue;
     console.log(
-      `      ${ratio(fg, bg).toFixed(2).padStart(5)}:1  ${label}   --${fgName} on --${bgName}   [${themeName.trim()}]`
+      `      ${ratio(fg, bg).toFixed(2).padStart(5)}:1  ${label}   --${fgName} on --${bgName}   [${set.label}]`
     );
   }
 }
@@ -242,14 +240,14 @@ const RAMP_CHECKS = [
   [5, 1, 4.5, '最深档填充 / 轨道'],
 ];
 console.log('\n--- 顺序色阶 --ramp-1..5 ---');
-for (const [themeName, tokens] of Object.entries(themes)) {
-  if (!tokens) continue;
+for (const set of sets) {
+  const { tokens } = set;
   const lum = RAMP_STEPS.map((i) => {
     const c = toRgb(tokens['ramp-' + i] || '');
     return c ? luminance(c) : null;
   });
   if (lum.some((x) => x === null)) {
-    console.log(`  ?  ${themeName} 色阶令牌缺失`);
+    console.log(`  ?  ${set.label} 色阶令牌缺失`);
     failures++;
     continue;
   }
@@ -266,7 +264,7 @@ for (const [themeName, tokens] of Object.entries(themes)) {
   checks++;
   if (!mono) failures++;
   console.log(
-    `  ${mono ? '✓' : '✗'}  明度严格单调（${up ? '越强调越亮' : down ? '越强调越深' : '非单调'}）   [${themeName.trim()}]`
+    `  ${mono ? '✓' : '✗'}  明度严格单调（${up ? '越强调越亮' : down ? '越强调越深' : '非单调'}）   [${set.label}]`
   );
 
   // ② 相邻可分辨：相邻两档 ≥1.15:1
@@ -278,7 +276,7 @@ for (const [themeName, tokens] of Object.entries(themes)) {
     checks++;
     if (!ok) failures++;
     console.log(
-      `  ${ok ? '✓' : '✗'}  ${r.toFixed(2).padStart(5)}:1  (需 ≥1.15)  相邻档 ramp-${RAMP_STEPS[i]} / ramp-${RAMP_STEPS[i - 1]}   [${themeName.trim()}]`
+      `  ${ok ? '✓' : '✗'}  ${r.toFixed(2).padStart(5)}:1  (需 ≥1.15)  相邻档 ramp-${RAMP_STEPS[i]} / ramp-${RAMP_STEPS[i - 1]}   [${set.label}]`
     );
   }
 
@@ -291,7 +289,7 @@ for (const [themeName, tokens] of Object.entries(themes)) {
     checks++;
     if (!ok) failures++;
     console.log(
-      `  ${ok ? '✓' : '✗'}  ${r.toFixed(2).padStart(5)}:1  (需 ≥${min})  ${label}   [${themeName.trim()}]`
+      `  ${ok ? '✓' : '✗'}  ${r.toFixed(2).padStart(5)}:1  (需 ≥${min})  ${label}   [${set.label}]`
     );
   }
 
@@ -304,7 +302,7 @@ for (const [themeName, tokens] of Object.entries(themes)) {
     checks++;
     if (!ok) failures++;
     console.log(
-      `  ${ok ? '✓' : '✗'}  ${r.toFixed(2).padStart(5)}:1  (需 ≥3)  「未分类」灰 / 轨道   [${themeName.trim()}]`
+      `  ${ok ? '✓' : '✗'}  ${r.toFixed(2).padStart(5)}:1  (需 ≥3)  「未分类」灰 / 轨道   [${set.label}]`
     );
   }
 }

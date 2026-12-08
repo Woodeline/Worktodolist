@@ -288,6 +288,11 @@ async function main() {
       // 数据节：两颗以前挂在底栏上的按钮，必须真的在设置页里（不是被顺手删掉）
       dataActions: document.querySelectorAll('.settings-actions').length,
       dataBtns: Array.from(document.querySelectorAll('.settings-actions button')).map((b) => b.textContent.trim()),
+      // 启动节：开机启动是数据分类里的一枚 role=switch 开关（浏览器里读不到壳 → 关）。
+      autostartSwitch: document.querySelectorAll('.settings-cat[data-category="data"] [role="switch"]').length,
+      autostartLabel: (document.querySelector('.settings-cat[data-category="data"] [role="switch"]') || {}).getAttribute?.('aria-label') || '',
+      autostartChecked: (document.querySelector('.settings-cat[data-category="data"] [role="switch"]') || {}).getAttribute?.('aria-checked') || '',
+      autostartKnob: document.querySelectorAll('.settings-cat[data-category="data"] .settings-toggle-knob').length,
       // 阅读密度：四组三档按钮 + 实时预览；整页无输入控件由 hasInput 统一兜底
       densitySegs: document.querySelectorAll('.density-seg').length,
       densityOpts: document.querySelectorAll('.density-opt').length,
@@ -316,11 +321,11 @@ async function main() {
   const WANT_GROUPS = [
     '明暗模式', '外观主题',
     '列表外观', '阅读密度', '侧栏分组',
-    '数据',
+    '数据', '启动',
     '全局', '列表页', '日历',
   ];
   check(
-    '设置节为「明暗模式 / 外观主题 / 列表外观 / 阅读密度 / 侧栏分组 / 数据 / 全局 / 列表页 / 日历」',
+    '设置节为「明暗模式 / 外观主题 / 列表外观 / 阅读密度 / 侧栏分组 / 数据 / 启动 / 全局 / 列表页 / 日历」',
     JSON.stringify(shape.groupTitles) === JSON.stringify(WANT_GROUPS),
     JSON.stringify(shape.groupTitles)
   );
@@ -360,6 +365,17 @@ async function main() {
     shape.dataActions === 1 &&
       JSON.stringify(shape.dataBtns) === JSON.stringify(['手动重载', '切换目录', '清理生成数据']),
     JSON.stringify(shape.dataBtns)
+  );
+  check(
+    '「启动」节：开机启动是数据分类里的一枚 role=switch 开关',
+    shape.autostartSwitch === 1 && shape.autostartLabel === '开机启动'
+      && shape.autostartKnob === 1 && ['true', 'false'].includes(shape.autostartChecked),
+    JSON.stringify({
+      switches: shape.autostartSwitch,
+      label: shape.autostartLabel,
+      checked: shape.autostartChecked,
+      knob: shape.autostartKnob,
+    })
   );
   check('设置按钮紧邻应用菜单（活动栏一枚设置入口 + 菜单按钮仍在）',
     shape.settingsBtn === 1 && shape.appMenuBtn === true && shape.settingsAdjacent === true,

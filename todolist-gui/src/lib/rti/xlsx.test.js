@@ -235,4 +235,71 @@ describe('readXlsx 读"别人做的" xlsx', () => {
     const bytes = zipDeflated([['hello.txt', 'hi']]);
     expect(() => readXlsx(bytes)).toThrow();
   });
+
+  // 2026-12-04：localAt（本地头偏移）来自文件内容，畸形 / 恶意 xlsx 可以把它指到
+  // 文件之外。旧实现不校验就 getUint16，抛的是 DataView 的
+  // 「Offset is outside the bounds of the DataView」—— 用户看到的是这句英文技术黑话。
+  // 现在必须换成能读懂的中文，且不许抛 RangeError。
+  const fakeZip = (localAt) => {
+    const b = new Uint8Array(22 + 46);
+    const v = new DataView(b.buffer);
+    v.setUint32(0, 0x02014b50, true); // 中央目录项签名
+    v.setUint16(10, 0, true); // method = store
+    v.setUint32(20, 10, true); // csize
+    v.setUint16(28, 4, true); // nameLen
+    v.setUint16(30, 0, true); // extraLen
+    v.setUint16(32, 0, true); // commentLen
+    v.setUint32(42, localAt, true); // localAt
+    b.set([0x74, 0x65, 0x73, 0x74], 46); // name = "test"
+    const e = 46;
+    v.setUint32(e, 0x06054b50, true); // EOCD
+    v.setUint16(e + 8, 1, true);
+    v.setUint16(e + 10, 1, true);
+    v.setUint32(e + 12, 46, true); // cdSize
+    v.setUint32(e + 16, 0, true); // cdStart
+    return b;
+  };
+
+  it('localAt 指向文件之外 → 可读的中文错误，不是 RangeError', () => {
+    let err = null;
+    try {
+      readXlsx(fakeZip(0x7fffffff));
+    } catch (e) {
+      err = e;
+    }
+    expect(err).not.toBeNull();
+    expect(err).not.toBeInstanceOf(RangeError);
+    expect(err.message).toContain('xlsx');
+    expect(err.message).not.toContain('Offset is outside');
+  });
+
+  it('localAt 落在文件内但本地头声明的数据越界 → 同样不抛 RangeError', () => {
+    let err = null;
+    try {
+      readXlsx(fakeZip(0));
+    } catch (e) {
+      err = e;
+    }
+    expect(err).not.toBeNull();
+    expect(err).not.toBeInstanceOf(RangeError);
+  });
+
+  it('截断 / 空 / 垃圾字节都不抛 RangeError', () => {
+    for (const bytes of [
+      new Uint8Array(0),
+      new Uint8Array([0x50]),
+      new Uint8Array(21),
+      new Uint8Array(22).fill(0),
+      Uint8Array.from({ length: 200 }, (_, i) => (i * 37) % 256),
+    ]) {
+      let err = null;
+      try {
+        readXlsx(bytes);
+      } catch (e) {
+        err = e;
+      }
+      // 要么读不出来报错（可读文案），要么正常返回 —— 绝不能是 DataView 越界
+      if (err) expect(err).not.toBeInstanceOf(RangeError);
+    }
+  });
 });

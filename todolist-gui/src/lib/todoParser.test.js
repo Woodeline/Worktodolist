@@ -126,13 +126,41 @@ describe('parseSingleLine - 活跃行', () => {
 });
 
 describe('非法输入与鲁棒性', () => {
-  it('空行与 # 注释行', () => {
+  it('空行与 # 注释行（空行保留成 blank，不再被吞掉）', () => {
     const entries = parseFile('\n# 这是注释\n\n(A) 2026-09-20 真任务\n');
+    // 2026-12-04 起空行是 kind:'blank' 条目：它承载用户的分节 / 段落，
+    // 往返一次就少一行等于替用户删东西。末尾那个 '' 是「文件以换行结尾」的
+    // 产物，不算空行（留它会让每次写盘多长一行）。
+    expect(entries).toHaveLength(4);
+    expect(entries.map((e) => e.kind)).toEqual(['blank', 'comment', 'blank', 'task']);
+    expect(entries[1].raw).toBe('# 这是注释');
+    expect(entries[3].title).toBe('真任务');
+  });
+
+  it('整份往返保真：空行 / 注释 / 未识别行 / 标题内多空格都不被改写', () => {
+    const text = '# 说明\n\n对齐  表格  列宽\n\n这一行解析不了 ::: 原样\n';
+    expect(serializeEntries(parseFile(text))).toBe(text);
+  });
+
+  it('只含空白的行按原样写回（trimEnd 不许把它抹成空行）', () => {
+    const text = '任务一\n   \n任务二\n';
+    expect(serializeEntries(parseFile(text))).toBe(text);
+  });
+
+  it('文件不以换行结尾时不凭空多出空行', () => {
+    const entries = parseFile('任务一\n任务二');
     expect(entries).toHaveLength(2);
-    expect(entries[0].kind).toBe('comment');
-    expect(entries[0].raw).toBe('# 这是注释');
-    expect(entries[1].kind).toBe('task');
-    expect(entries[1].title).toBe('真任务');
+    expect(entries.every((e) => e.kind === 'task')).toBe(true);
+  });
+
+  it('标题内连续空格原样保留（只在标签打断处退回单空格）', () => {
+    const t = parseSingleLine('对齐  表格  列宽');
+    expect(t.title).toBe('对齐  表格  列宽');
+    expect(serializeTask(t)).toBe('对齐  表格  列宽');
+    // 标签夹在标题中间：那一段空白不属于标题，接续时用单空格
+    const mixed = parseSingleLine('买  网线  @硬件  清单');
+    expect(mixed.title).toBe('买  网线 清单');
+    expect(mixed.contexts).toEqual(['硬件']);
   });
 
   it('非法日期不被接受为合法日期', () => {
@@ -144,10 +172,39 @@ describe('非法输入与鲁棒性', () => {
     expect(t.title).toBe('任务');
   });
 
-  it('非法 due 值保留为字符串但不合法', () => {
+  it('非法 due 值不当日期用，原样留在 extraTags（不丢数据）', () => {
     const t = parseSingleLine('(A) 2026-09-20 任务 due:2026-13-45');
-    expect(t.dueDate).toBe('2026-13-45');
-    expect(isValidDate(t.dueDate)).toBe(false);
+    expect(t.dueDate).toBe(null);
+    expect(t.extraTags).toEqual([{ key: 'due', value: '2026-13-45' }]);
+    // 落盘仍是用户写的那一枚标签，解析→序列化→再解析稳定（不会反复改写文件）
+    const line = serializeTask(t);
+    expect(line).toBe('(A) 2026-09-20 任务 due:2026-13-45');
+    const again = parseSingleLine(line);
+    expect(again.dueDate).toBe(null);
+    expect(again.extraTags).toEqual(t.extraTags);
+  });
+
+  it('非法 t 值同样不当日期用，原样留在 extraTags', () => {
+    const t = parseSingleLine('任务 t:2026-02-30');
+    expect(t.thresholdDate).toBe(null);
+    expect(t.extraTags).toEqual([{ key: 't', value: '2026-02-30' }]);
+    expect(serializeTask(t)).toBe('任务 t:2026-02-30');
+  });
+
+  it('同一行里先非法后合法：合法值生效，非法值留档', () => {
+    const t = parseSingleLine('任务 due:2026-02-30 due:2026-10-05');
+    expect(t.dueDate).toBe('2026-10-05');
+    expect(t.extraTags).toEqual([{ key: 'due', value: '2026-02-30' }]);
+  });
+
+  it('快速添加同样按日期契约收 due / t', () => {
+    const r = parseQuickInput('任务 due:2026-02-30 t:垃圾');
+    expect(r.dueDate).toBe(null);
+    expect(r.thresholdDate).toBe(null);
+    expect(r.extraTags).toEqual([
+      { key: 'due', value: '2026-02-30' },
+      { key: 't', value: '垃圾' },
+    ]);
   });
 
   it('时间片段 13:45 不误判为标签', () => {
@@ -361,10 +418,28 @@ describe('稳定 ID', () => {
     expect(applyPatch(t, { priority: 'A' }).stableId).toBe('k3f9a2');
   });
 
-  it('非法 id 直接丢弃，不留成 extraTags', () => {
+  it('非法 id 不认作引用，但原样留在 extraTags（不静默丢用户写的标签）', () => {
     const t = parseSingleLine('写周报 id:!! id:ab');
+    // 2026-12-04 改：旧实现直接丢弃，于是用户手写的 id:AB 在**编辑该行后**
+    // 从 todo.txt 里消失。现在不认作引用（stableId 仍为 null，子任务不会挂上去），
+    // 但原样留档、序列化写回 —— 往返稳定，不替用户删东西。
     expect(t.stableId).toBeNull();
-    expect(t.extraTags).toEqual([]);
+    expect(t.extraTags).toEqual([
+      { key: 'id', value: '!!' },
+      { key: 'id', value: 'ab' },
+    ]);
+    const line = serializeTask(t);
+    expect(line).toBe('写周报 id:!! id:ab');
+    // 再解析一次结果不变（不会反复改写文件）
+    const again = parseSingleLine(line);
+    expect(again.stableId).toBeNull();
+    expect(again.extraTags).toEqual(t.extraTags);
+  });
+
+  it('同一行里先非法后合法：合法值生效，非法值留档', () => {
+    const t = parseSingleLine('写周报 id:ab id:k3f9a2');
+    expect(t.stableId).toBe('k3f9a2');
+    expect(t.extraTags).toEqual([{ key: 'id', value: 'ab' }]);
   });
 
   it('同一个文件里重复 ID 只认第一个（复制粘贴的后果）', () => {
@@ -431,10 +506,16 @@ describe('子任务引用（parent: 标签）', () => {
     expect(serializeTask(t)).toBe('拆后盖 id:c00001 parent:p00002 note:小心卡扣');
   });
 
-  it('非法 parent 直接丢弃', () => {
+  it('非法 parent 不认作引用，但原样留在 extraTags（不静默丢用户写的标签）', () => {
     const t = parseSingleLine('拆后盖 parent:!! parent:ab');
+    // 2026-12-04 改：同 id: —— 不认作父子关系（parentId 仍为 null），
+    // 但原样留档并写回，用户手写的标签不会在编辑后消失。
     expect(t.parentId).toBeNull();
-    expect(t.extraTags).toEqual([]);
+    expect(t.extraTags).toEqual([
+      { key: 'parent', value: '!!' },
+      { key: 'parent', value: 'ab' },
+    ]);
+    expect(serializeTask(t)).toBe('拆后盖 parent:!! parent:ab');
   });
 
   it('完成与撤销都保留 parent（引用关系不会因为做完就断）', () => {
@@ -463,10 +544,16 @@ describe('子任务引用（parent: 标签）', () => {
     expect(serializeTask(t)).toBe('拆后盖 id:c00001 parent:p00002 note:小心卡扣');
   });
 
-  it('非法 parent 直接丢弃', () => {
+  it('非法 parent 不认作引用，但原样留在 extraTags（不静默丢用户写的标签）', () => {
     const t = parseSingleLine('拆后盖 parent:!! parent:ab');
+    // 2026-12-04 改：同 id: —— 不认作父子关系（parentId 仍为 null），
+    // 但原样留档并写回，用户手写的标签不会在编辑后消失。
     expect(t.parentId).toBeNull();
-    expect(t.extraTags).toEqual([]);
+    expect(t.extraTags).toEqual([
+      { key: 'parent', value: '!!' },
+      { key: 'parent', value: 'ab' },
+    ]);
+    expect(serializeTask(t)).toBe('拆后盖 parent:!! parent:ab');
   });
 
   it('完成与撤销都保留 parent（引用关系不会因为做完就断）', () => {

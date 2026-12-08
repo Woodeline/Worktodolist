@@ -87,7 +87,8 @@ describe('设置页：分类侧栏', () => {
 
 describe('设置页：数据节', () => {
   it('「手动重载 / 切换目录 / 清理生成数据」在设置页里，且是一颗动作行', () => {
-    const actions = html.split('class="settings-actions"')[1] || '';
+    // 只看这一节：后面跟着「启动」节，那里的开关不计入动作行。
+    const actions = (html.split('class="settings-actions"')[1] || '').split('</section>')[0];
     expect(actions).toContain('手动重载');
     expect(actions).toContain('切换目录');
     expect(actions).toContain('清理生成数据');
@@ -105,14 +106,22 @@ describe('设置页：数据节', () => {
     expect(html).toContain('2 条任务'); // 只数任务，raw 行不算
   });
 
-  it('九个设置节按分类顺序排列', () => {
+  it('十个设置节按分类顺序排列', () => {
     const titles = [...html.matchAll(/class="settings-group-title">([^<]+)</g)].map((m) => m[1]);
     expect(titles).toEqual([
       '明暗模式', '外观主题',
       '列表外观', '阅读密度', '侧栏分组',
-      '数据',
+      '数据', '启动',
       '全局', '列表页', '日历',
     ]);
+  });
+
+  it('「启动」节是一枚开机启动开关，落在数据分类里', () => {
+    const block = categoryBlock('data');
+    expect(block).toContain('开机启动');
+    const sw = block.split('role="switch"')[1] || '';
+    expect(sw).toContain('aria-label="开机启动"');
+    expect(block).toContain('settings-toggle-knob');
   });
 
   it('列表页速查不再把空格列为完成快捷键', () => {

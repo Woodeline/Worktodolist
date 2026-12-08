@@ -108,6 +108,11 @@ describe('registry 形状契约', () => {
     const names = TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
   });
+
+  it('独立窗口只给显式声明的工具（当前是番茄钟 / 计算器）', () => {
+    const standalone = TOOLS.filter((t) => t.standalone).map((t) => t.id).sort();
+    expect(standalone).toEqual(['calculator', 'pomodoro']);
+  });
 });
 
 describe('分组与可见性', () => {

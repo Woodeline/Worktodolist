@@ -509,6 +509,25 @@ describe('TaskRow 子任务行：独立版式（2026-11-15）', () => {
     expect(css).not.toContain('data-skin="garden"');
   });
 
+  // 2026-12-07：夜航读数行行内右对齐常驻，快捷按钮悬停也落右端 —— 不让位就会
+  // 叠在日期上，读成「悬停不弹四个按钮」。读数行右缘必须止于动作槽左侧。
+  it('样式契约：夜航读数行让出固定动作槽，悬停按钮不与读数重叠', () => {
+    const css = readFileSync(
+      path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.css'),
+      'utf8'
+    );
+    const at = css.indexOf('@media (hover: hover) {\n  [data-skin="night"] .task-meta {');
+    expect(at).toBeGreaterThan(-1);
+    const body = css.slice(at, css.indexOf('}', at));
+    expect(body).toContain('margin-right: calc(var(--row-quick-w) + var(--sp-2))');
+    // 悬停揭示规则本身仍在（按钮靠它浮出），且只碰 opacity / pointer-events
+    const revealAt = css.indexOf('.task-row:hover .row-quick {');
+    const reveal = css.slice(revealAt, css.indexOf('}', revealAt));
+    expect(reveal).toContain('opacity: 1');
+    expect(reveal).toContain('pointer-events: auto');
+    expect(reveal).not.toMatch(/(?:margin|padding|height|width|transform)\s*:/);
+  });
+
   // 2026-11-23：行内快捷按钮不再是一张浮窗卡片，只留四枚图标嵌在行里。
   it('样式契约：行内快捷按钮嵌在列表里，没有边框 / 底色 / 阴影 / 圆角', () => {
     const css = readFileSync(

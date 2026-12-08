@@ -8,6 +8,7 @@
 // 的口径钉死，防止 11-06 被否的 mono 扩权、宽字距、uppercase 悄悄回流。
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { parseRootTokenBlocks } from './qa-token-sets.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const css = readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
@@ -58,6 +59,11 @@ check('中文刻度族带中文字体回退（mono 栈本身不含中文）',
   tokenValue('font-mono-cjk'));
 check('暗色不另设字体族（明暗字形必须一致）',
   !/--font-/.test(darkBlock));
+// 皮肤只换纸墨与主色，不换字体。过去这条只查基线暗块，皮肤块私设 --font- 照样全绿（R-16）。
+const skinFontTokens = parseRootTokenBlocks(css)
+  .filter((b) => b.skin)
+  .flatMap((b) => Object.keys(b.tokens).filter((k) => k.startsWith('font-')).map((k) => `${b.selector} --${k}`));
+check('皮肤令牌块不另设字体族', skinFontTokens.length === 0, skinFontTokens.join(', '));
 check('body 统一 tabular-nums',
   /font-variant-numeric:\s*tabular-nums/.test(ruleFor('body')?.body || ''),
   ruleFor('body')?.body.slice(0, 200));

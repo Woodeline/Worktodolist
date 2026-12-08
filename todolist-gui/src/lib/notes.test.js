@@ -85,8 +85,14 @@ describe('serializeNotes', () => {
     expect(serializeNotes(notes, '')).not.toContain('bbb222');
   });
 
-  it('一条备注都没有时返回空串 —— 不写一个只有说明头的空文件', () => {
-    expect(serializeNotes(new Map(), SAMPLE)).toBe('');
+  it('删空最后一条备注时保留用户写的说明头（R-07）', () => {
+    const text = serializeNotes(new Map(), SAMPLE);
+    expect(text).toContain('这是我写的说明，程序不该动它。');
+    expect(text).not.toContain('## ');
+  });
+
+  it('没有既有文件时仍返回空串（不凭空造一个只有说明头的文件）', () => {
+    expect(serializeNotes(new Map(), '')).toBe('');
   });
 
   it('id 非法的条目不落盘（它挂不住任何任务）', () => {
@@ -112,6 +118,14 @@ describe('writeNote', () => {
     const next = writeNote(SAMPLE, 'aaa111', '');
     expect(next).not.toContain('aaa111');
     expect(parseNotes(next).get('bbb222')).toBe('第二条备注');
+  });
+
+  it('删掉最后一条备注后，用户写的说明头仍在（只删节，不删页头）', () => {
+    const only = '# 我的备注\n\n## aaa111\n\n唯一一条\n';
+    const next = writeNote(only, 'aaa111', '');
+    expect(next).toContain('# 我的备注');
+    expect(next).not.toContain('## aaa111');
+    expect(parseNotes(next).size).toBe(0);
   });
 
   it('id 非法时原样返回（不改文件，也不静默建一个挂不住的节）', () => {

@@ -86,12 +86,17 @@ const extra = ran.filter((f) => !onDisk.includes(f));
 
 const totalTests = report.numTotalTests || 0;
 const failedTests = (report.numFailedTests || 0) + (report.numFailedTestSuites || 0);
+// 被 .skip / .todo 停用的用例仍计入 numTotalTests，没有这两个读数时
+// 「整组用例改成 it.skip」会以「完整性通过」收场（R-26）。
+const pendingTests = (report.numPendingTests || 0) + (report.numTodoTests || 0)
+  + (report.numPendingTestSuites || 0);
 
-const unhandled = /Unhandled Error/i.test(combined);
+const unhandled = /Unhandled Error|Unhandled Rejection|Unhandled promise/i.test(combined);
 const ephem = /EPERM/i.test(combined);
 
 console.log('[guard] 磁盘测试文件 : ' + onDisk.length + ' 个');
 console.log('[guard] 实际参与    : ' + ran.length + ' 个 / ' + totalTests + ' 个用例');
+console.log('[guard] 跳过 / 待办 : ' + pendingTests + ' 个');
 console.log('[guard] 退出码      : ' + run.status);
 if (ephem) console.log('[guard] 注意        : 输出里出现 EPERM（本机 %TEMP% 写入偶发被拒）');
 if (unhandled) console.log('[guard] 注意        : 出现 Unhandled Error');
@@ -118,6 +123,32 @@ if (failedTests > 0) {
     }
   }
   bad = true;
+}
+if (pendingTests > 0) {
+  console.error('[guard] ✗ 有 ' + pendingTests + ' 个用例被跳过 / 标为待办 —— 全绿不等于全测');
+  for (const suite of report.testResults || []) {
+    for (const a of suite.assertionResults || []) {
+      if (a.status === 'passed' || a.status === 'failed') continue;
+      console.error('        - ' + rel(suite.name) + ' :: ' + a.fullName + '  [' + a.status + ']');
+    }
+  }
+  bad = true;
+}
+for (const suite of report.testResults || []) {
+  const results = suite.assertionResults || [];
+  if (results.length === 0) {
+    console.error('[guard] ✗ 测试文件没有任何用例：' + rel(suite.name));
+    bad = true;
+    continue;
+  }
+  // 逐文件核对：除了全局计数，任何非 passed / failed（例如 skipped / todo）
+  // 都要在这里现形 —— 计数器缺失或被改写时仍有这一层兜住（R-26）。
+  const odd = results.filter((a) => a.status !== 'passed' && a.status !== 'failed');
+  if (odd.length) {
+    console.error('[guard] ✗ ' + rel(suite.name) + ' 有 ' + odd.length + ' 个非通过用例：');
+    for (const a of odd) console.error('        - ' + a.fullName + '  [' + a.status + ']');
+    bad = true;
+  }
 }
 if (missing.length) {
   console.error('[guard] ✗ 这些测试文件没被跑到（静默丢失）：');
