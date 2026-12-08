@@ -246,6 +246,56 @@ const PATHS = {
       <path d="M12 6v6l4 2" />
     </>
   ), // lucide:clock
+  'calculator': (
+    <>
+      <rect width="16" height="20" x="4" y="2" rx="2" />
+      <line x1="8" x2="16" y1="6" y2="6" />
+      <line x1="16" x2="16" y1="14" y2="18" />
+      <path d="M16 10h.01" />
+      <path d="M12 10h.01" />
+      <path d="M8 10h.01" />
+      <path d="M12 14h.01" />
+      <path d="M8 14h.01" />
+      <path d="M12 18h.01" />
+      <path d="M8 18h.01" />
+    </>
+  ), // lucide:calculator —— 计算器工具
+  'backspace': (
+    <>
+      <path d="M20 5H9l-7 7 7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z" />
+      <line x1="18" x2="12" y1="9" y2="15" />
+      <line x1="12" x2="18" y1="9" y2="15" />
+    </>
+  ), // lucide:delete —— 计算器退格
+  'copy': (
+    <>
+      <rect width="14" height="14" x="8" y="8" rx="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </>
+  ), // lucide:copy —— 计算器显示屏的「复制结果」
+  'external-link': (
+    <>
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </>
+  ), // lucide:external-link —— 在独立窗口打开
+  'minimize-2': (
+    <>
+      <polyline points="4 14 10 14 10 20" />
+      <polyline points="20 10 14 10 14 4" />
+      <line x1="14" x2="21" y1="10" y2="3" />
+      <line x1="3" x2="10" y1="21" y2="14" />
+    </>
+  ), // lucide:minimize-2 —— 番茄钟收成迷你窗口
+  'maximize-2': (
+    <>
+      <polyline points="15 3 21 3 21 9" />
+      <polyline points="9 21 3 21 3 15" />
+      <line x1="21" x2="14" y1="3" y2="10" />
+      <line x1="3" x2="10" y1="21" y2="14" />
+    </>
+  ), // lucide:maximize-2 —— 迷你窗口展开
   'list': (
     <>
       <path d="M3 5h.01" />
@@ -285,6 +335,27 @@ const PATHS = {
       <path d="M21 3v5h-5" />
     </>
   ), // lucide:rotate-cw —— 重复标记（替代裸 Unicode ↻）
+  'rotate-ccw': (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+    </>
+  ), // lucide:rotate-ccw —— 番茄钟重置
+  'play': (
+    <path d="M7 4.5v15l13-7.5Z" fill="currentColor" stroke="none" />
+  ), // lucide:play —— 番茄钟开始（实心）
+  'pause': (
+    <>
+      <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
+      <rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
+    </>
+  ), // lucide:pause —— 番茄钟暂停（实心）
+  'skip-forward': (
+    <>
+      <path d="M5 4l10 8-10 8Z" />
+      <path d="M19 5v14" />
+    </>
+  ), // lucide:skip-forward —— 番茄钟跳过
   'sun': (
     <>
       <circle cx="12" cy="12" r="4" />

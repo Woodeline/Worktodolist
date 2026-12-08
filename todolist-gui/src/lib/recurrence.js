@@ -14,15 +14,16 @@
 //     时间久了「每周」会变成「每两周」。
 //  2. 算出来的日期必须 **严格晚于今天**。提前完成的重复任务不应该当天再冒出来一条。
 import dayjs from 'dayjs';
+import { isIsoDate, shiftDate } from './date';
 
 const OFFSET_RE = /^\+(\d{1,3})(d|w|m)$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REMIND_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/;
 // mon..sun → 0..6，与输入顺序无关，输出时按周内顺序排好，
 // 这样 `rec:thu,mon` 与 `rec:mon,thu` 是同一条规则（文本上也长得一样）。
 const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WEEKDAY_CN = ['一', '二', '三', '四', '五', '六', '日'];
-const MAX_STEPS = 600; // 防死循环：任何一个周期都够在 600 步内跨过今天
+// 只在「算出的 n0 因浮点 / 时区意外没有跨过今天」时兜底，不是正常推进的步数上限。
+const MAX_STEPS = 600;
 
 /**
  * 解析 rec: 的值。
@@ -89,24 +90,31 @@ export function describeRecurrence(value) {
  */
 export function nextDueDate(rule, base, today) {
   const r = typeof rule === 'string' ? parseRecurrence(rule) : rule;
-  if (!r || !DATE_RE.test(base) || !DATE_RE.test(today)) return null;
+  if (!r || !isIsoDate(base) || !isIsoDate(today)) return null;
   const anchor = dayjs(base);
   const todayD = dayjs(today);
 
   if (r.kind === 'weekdays') {
-    // 1=周一 … 7=周日（dayjs 的 .day() 是 0=周日，这里换成正序好看懂）
+    // 从「anchor 与今天的较晚者」开始找下一个选中的星期几：
+    // 逾期再久也最多看 7 天，不再用 400 步去撞一个可能永远撞不到的上限。
+    const start = anchor.isAfter(todayD, 'day') ? anchor : todayD;
     const want = new Set(r.weekdays.map((i) => i + 1));
-    for (let i = 1; i <= 400; i += 1) {
-      const d = anchor.add(i, 'day');
+    for (let i = 1; i <= 7; i += 1) {
+      const d = start.add(i, 'day');
+      // 1=周一 … 7=周日（dayjs 的 .day() 是 0=周日，这里换成正序好看懂）
       const iso = d.day() === 0 ? 7 : d.day();
-      if (want.has(iso) && d.isAfter(todayD, 'day')) return d.format('YYYY-MM-DD');
+      if (want.has(iso)) return d.format('YYYY-MM-DD');
     }
     return null;
   }
 
   if (r.kind === 'months') {
     const dom = anchor.date();
-    for (let n = 1; n <= MAX_STEPS; n += 1) {
+    // 先按「已经过去几个月」跳到今天附近再逐月探测；否则 2020 年的每月任务
+    // 会被 600 步上限挡住，完成时直接断链（R-03）。
+    const diffMonths = todayD.diff(anchor, 'month');
+    let n = Math.max(1, Math.floor(diffMonths / r.interval));
+    for (let i = 0; i < MAX_STEPS; i += 1, n += 1) {
       // 每一步都从 anchor 重新算，而不是在上一步的结果上加一个月：
       // 否则 1/31 → 2/28 → 3/28，「每月 31 号」会被短月永久拽成 28 号。
       const first = anchor.add(n * r.interval, 'month').startOf('month');
@@ -118,24 +126,24 @@ export function nextDueDate(rule, base, today) {
   }
 
   const step = r.kind === 'weeks' ? r.interval * 7 : r.interval;
-  for (let n = 1; n <= MAX_STEPS; n += 1) {
+  // n0 = 第一个让 anchor + n*step 严格晚于今天的 n。几年没打开的长逾期任务
+  // 也从今天附近起算，MAX_STEPS 只作保险（R-03）。
+  const diffDays = todayD.diff(anchor, 'day');
+  let n = Math.max(1, Math.floor(diffDays / step) + 1);
+  for (let i = 0; i < MAX_STEPS; i += 1, n += 1) {
     const d = anchor.add(n * step, 'day');
     if (d.isAfter(todayD, 'day')) return d.format('YYYY-MM-DD');
   }
   return null;
 }
 
-function shiftDate(v, shift) {
-  if (!v || !DATE_RE.test(v)) return v || null;
-  return dayjs(v).add(shift, 'day').format('YYYY-MM-DD');
-}
-
 // 提醒时刻跟着 due 一起平移：rem 相对 due 提前多少天，是用户定下的节奏，
 // 下一次实例应当保持（「每周一 9 点提醒」不能变成「每周一 9 点，但那周是周二到期」）。
 function shiftRemind(v, shift) {
   const m = REMIND_RE.exec(v || '');
-  if (!m) return v || null;
-  return `${shiftDate(m[1], shift)}T${m[2]}`;
+  if (!m) return null;
+  const shifted = shiftDate(m[1], shift);
+  return shifted ? `${shifted}T${m[2]}` : null;
 }
 
 /**
@@ -148,7 +156,7 @@ function shiftRemind(v, shift) {
  */
 export function nextOccurrence(task, today) {
   if (!task || !parseRecurrence(task.recurrence)) return null;
-  const base = task.dueDate && DATE_RE.test(task.dueDate) ? task.dueDate : today;
+  const base = isIsoDate(task.dueDate) ? task.dueDate : today;
   const nextDue = nextDueDate(task.recurrence, base, today);
   if (!nextDue) return null;
   const shift = dayjs(nextDue).diff(dayjs(base), 'day');

@@ -105,6 +105,24 @@ export async function listen(event, handler) {
 }
 
 /**
+ * 打开一个工具的独立窗口。已存在时由壳唤到前台，不重复创建。
+ * compact 只对番茄钟生效（300×170 迷你窗）；浏览器模式没有多窗口，返回 false。
+ * 已打开时由壳把窗口唤到前台；尺寸切换时窗口中心钉在原地（见 lib.rs）。
+ */
+export async function openToolWindow(tool, { compact = false } = {}) {
+  if (!isTauri()) return false;
+  await invoke('open_tool_window', { tool, compact });
+  return true;
+}
+
+/** 在标准 / 迷你尺寸之间调整已经打开的独立工具窗。 */
+export async function resizeToolWindow(tool, compact) {
+  if (!isTauri()) return false;
+  await invoke('resize_tool_window', { tool, compact });
+  return true;
+}
+
+/**
  * 把主窗口隐藏到托盘（Esc 的最后一层，2026-11-17）。
  *
  * 先尽量把防抖窗口里的改动刷盘，再隐藏：藏起来之后用户可能很久都不回来，

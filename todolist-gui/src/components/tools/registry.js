@@ -49,6 +49,23 @@ export const TOOLS = [
     stateVersion: 1,
   },
 
+  {
+    id: 'calculator',
+    name: '计算器',
+    desc: '标准四则 + 历史，支持键盘',
+    detail:
+      '状态机移植自 andrewagain/calculator（MIT）：四则、百分比、正负号、退格，键盘可直接输入；结果用 big.js 十进制精度。历史只存在本机，不写 todo.txt。',
+    tags: ['四则', '键盘', '历史'],
+    icon: 'calculator',
+    load: () => import('./CalculatorTool.jsx'),
+    group: 'engineering',
+    layout: 'workbench',
+    capabilities: { net: false, writes: false, files: false },
+    keywords: ['计算器', '四则', '加减乘除', '算数', 'calculator', 'calc'],
+    standalone: true,
+    stateVersion: 1,
+  },
+
   /* --- T3 待办域：读只读投影；要写的一律走 propose 确认通道 --- */
   {
     id: 'weekly',
@@ -96,6 +113,23 @@ export const TOOLS = [
     keywords: ['统计', '分布', '趋势', '直方图', '优先级分布', '完成趋势', 'chart', 'stats'],
     stateVersion: 1,
   },
+
+  {
+    id: 'pomodoro',
+    name: '番茄钟',
+    desc: '25 分钟专注 + 5 分钟休息',
+    detail:
+      '经典番茄工作法：专注 25 分钟、短休息 5 分钟、长休息 15 分钟；每完成 4 个番茄自动切到长休息，也可以从顶部三段模式手动切换。计时只存在本机，不写 todo.txt；离开工具页后仍在后台走完并提醒。',
+    tags: ['专注', '番茄工作法', '计时'],
+    icon: 'clock',
+    load: () => import('./PomodoroTool.jsx'),
+    group: 'focus',
+    layout: 'workbench',
+    capabilities: { net: false, writes: false, files: false },
+    keywords: ['番茄钟', '番茄', '专注', '计时', 'pomodoro', 'focus', 'timer'],
+    standalone: true,
+    stateVersion: 2,
+  },
 ];
 
 /* ---------------------------------------------------------------------------
@@ -107,6 +141,7 @@ export const TOOLS = [
 export const GROUPS = [
   { id: 'engineering', label: '工程计算' },
   { id: 'todo', label: '待办数据' },
+  { id: 'focus', label: '专注' },
 ];
 
 export const GROUP_LABELS = Object.fromEntries(GROUPS.map((g) => [g.id, g.label]));

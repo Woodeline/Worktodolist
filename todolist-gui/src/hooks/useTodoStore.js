@@ -58,9 +58,31 @@ function normalizeText(text) {
   return text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 }
 
+// 撤销记录用「稳定身份」而不是运行时 id：task.id 每次重新解析都会变，
+// 盘外重载 / 冲突采用文件后再撤销，旧 id 既过滤不掉 done 里的条目，
+// 又会把陈旧 id 的行插回 todo（R-05b）。stableId 优先，其次原文行，最后才看运行时 id。
+function taskKey(task) {
+  return {
+    stableId: task?.stableId || null,
+    raw: task?.raw || null,
+    id: task?.id || null,
+  };
+}
+
+function sameTask(task, key) {
+  if (!task || !key) return false;
+  if (key.stableId && task.stableId === key.stableId) return true;
+  if (key.raw && task.raw === key.raw) return true;
+  return Boolean(key.id && task.id === key.id);
+}
+
+function hasTask(entries, key) {
+  return entries.some((e) => sameTask(e, key));
+}
+
 // 撤销「完成」时，重复规则顺手生成的下一次实例要一起撤掉 —— 它不属于用户做过的动作。
 function dropSpawned(todo, action) {
-  return action.spawnedId ? todo.filter((e) => e.id !== action.spawnedId) : todo;
+  return action.spawnedKey ? todo.filter((e) => !sameTask(e, action.spawnedKey)) : todo;
 }
 
 export function useTodoStore() {
@@ -368,15 +390,17 @@ export function useTodoStore() {
         return;
       }
       commit(({ todo, done }) => {
+        // done.txt 里那一行按**完成行**的身份找（doneKey），插回 todo 的身份是
+        // 完成前的活动行（taskKey）—— 没有 stableId 时两者的 raw / id 都不同。
+        const nextDone = done.filter((e) => !sameTask(e, action.doneKey));
         // 幂等保护：任务已存在于列表（例如删除撤销后已恢复）时不重复插入，
         // 仅确保 done.txt 无残留条目。
-        if (todo.some((e) => e.id === action.doneTask.id)) {
-          return { todo: dropSpawned(todo, action), done: done.filter((e) => e.id !== action.doneTask.id) };
+        if (hasTask(todo, action.taskKey)) {
+          return { todo: dropSpawned(todo, action), done: nextDone };
         }
         const nextTodo = [...dropSpawned(todo, action)];
         const insertAt = Math.min(action.todoIndex, nextTodo.length);
         nextTodo.splice(insertAt, 0, reviveTask(action.doneTask));
-        const nextDone = done.filter((e) => e.id !== action.doneTask.id);
         return { todo: nextTodo, done: nextDone };
       });
     } else if (action.kind === 'delete') {
@@ -400,7 +424,7 @@ export function useTodoStore() {
         // 缺这一条时，任何「内存里已经有 A、撤销记录里也有 A」的组合都会 splice
         // 出第二行 A —— 而 todo.txt 是纯文本，落盘后就是两条一模一样的 `(A) …`。
         // complete 分支一直有这层保护，delete 分支漏了（两条路径的写法不对称）。
-        if (todo.some((e) => e.id === action.task.id)) return { todo, done };
+        if (hasTask(todo, action.taskKey)) return { todo, done };
         const nextTodo = [...todo];
         const insertAt = Math.min(action.todoIndex, nextTodo.length);
         nextTodo.splice(insertAt, 0, action.task);
@@ -409,12 +433,12 @@ export function useTodoStore() {
     } else if (action.kind === 'add') {
       // 新增的逆操作：把该任务从 todo 中移除。
       // 边界：若任务已不在列表（已被完成 / 删除），说明该步已无法按原样撤销，直接提示并返回。
-      if (!todoEntriesRef.current.some((e) => e.id === action.taskId)) {
+      if (!hasTask(todoEntriesRef.current, action.taskKey)) {
         showToast('该操作已无法撤销');
         return;
       }
       commit(({ todo, done }) => ({
-        todo: todo.filter((e) => e.id !== action.taskId),
+        todo: todo.filter((e) => !sameTask(e, action.taskKey)),
         done,
       }));
     }
@@ -438,12 +462,8 @@ export function useTodoStore() {
         created = sid ? applyPatch(draft, { stableId: sid }) : draft;
         return { todo: [...todo, created], done };
       });
-      // 记录“新增”的逆操作（追加到末尾，todoIndex 便于将来复用）。
-      undoStackRef.current.push({
-        kind: 'add',
-        taskId: created.id,
-        todoIndex: todoEntriesRef.current.length,
-      });
+      // 记录“新增”的逆操作：只存稳定身份，撤销时按当前列表重新定位（R-05b）。
+      undoStackRef.current.push({ kind: 'add', taskKey: taskKey(created) });
       // 入场闪光：新行高亮一下再收回 —— 「添加」这个动作要有回响，
       // 否则任务只是静默地出现在列表某一处，视线得自己去找。
       flashId(setEnteringIds, created.id, ENTER_MS);
@@ -460,7 +480,11 @@ export function useTodoStore() {
         // 把「下一次」实例删掉，还谎报「已撤销」。取消完成不单独入栈，
         // 把同一任务的 complete 记录一并丢弃即可。
         undoStackRef.current = undoStackRef.current.filter(
-          (a) => !(a.kind === 'complete' && a.taskId === task.id)
+          (a) =>
+            !(
+              a.kind === 'complete'
+              && (sameTask(task, a.taskKey) || sameTask(task, a.doneKey))
+            )
         );
         commit(({ todo, done }) => {
           if (todo.some((e) => e.id === task.id)) {
@@ -489,9 +513,17 @@ export function useTodoStore() {
       // 重复规则：下一次的字段先算好（纯计算，所以能立刻预告给用户），
       // 但**生成放在下面的提交里** —— fade 窗口内撤销时它还没出生，不会留下幽灵任务。
       const next = nextOccurrence(task, today);
-      // 撤销记录先入栈、生成后回填 spawnedId：撤销必须连带删掉下一次实例，
+      // 撤销记录先入栈、生成后回填 spawnedKey：撤销必须连带删掉下一次实例，
       // 否则「撤销完成」会留下一条凭空多出来的任务。
-      const record = { kind: 'complete', todoIndex, doneTask, taskId: task.id, spawnedId: null };
+      const record = {
+        kind: 'complete',
+        todoIndex,
+        doneTask,
+        taskId: task.id,
+        taskKey: taskKey(task),
+        doneKey: taskKey(doneTask),
+        spawnedKey: null,
+      };
       setFadingIds((prev) => [...prev, task.id]);
       const timer = setTimeout(() => {
         pendingCompleteRef.current.delete(task.id);
@@ -510,7 +542,7 @@ export function useTodoStore() {
             );
             // 插回原位置而不是追加到末尾：重复任务应该在它原来待的地方重新长出来。
             nextTodo.splice(Math.min(todoIndex, nextTodo.length), 0, spawned);
-            record.spawnedId = spawned.id;
+            record.spawnedKey = taskKey(spawned);
             // 交接高亮：新行和刚完成的那一行动画上是同一条事的延续 ——
             // 没有这层高亮，用户看到的是「旧行消失 + 凭空多出一条新任务」。
             flashId(setSpawnedIds, spawned.id, SPAWN_FLASH_MS);
@@ -547,7 +579,7 @@ export function useTodoStore() {
         pendingCompleteRef.current.delete(task.id);
         setFadingIds((prev) => prev.filter((id) => id !== task.id));
         undoStackRef.current = undoStackRef.current.filter(
-          (a) => !(a.kind === 'complete' && a.taskId === task.id)
+          (a) => !(a.kind === 'complete' && sameTask(task, a.taskKey))
         );
       }
       // 删除与完成共用同一条退场动效（淡出 + 高度折叠）：行先体面地退场，
@@ -564,7 +596,7 @@ export function useTodoStore() {
         });
       }, FADE_MS);
       pendingDeleteRef.current.set(task.id, delTimer);
-      undoStackRef.current.push({ kind: 'delete', task, todoIndex });
+      undoStackRef.current.push({ kind: 'delete', task, taskKey: taskKey(task), todoIndex });
       // 删父**不带走**子任务：它们各自是独立的一行，父没了就降级为顶层任务。
       // 连带删除更符合提醒事项的手感，但在这里意味着替用户删掉他没点过的行 ——
       // 而纯文本清单的底线是"不让人意外地丢数据"。降级后它们仍然可见、可撤销感更差，

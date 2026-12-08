@@ -3,7 +3,7 @@
 // 为什么强调这一点：验收口径是"预览内容与最终落盘内容逐字段一致"。只要预览
 // 自己算一遍、执行时再算一遍，两边迟早会漂移（少一个 star:、顺序换一下）。
 // 所以两侧都调这里的 applyOp，再各自交给 serializeTask。
-import dayjs from 'dayjs';
+import { shiftDate } from '../date.js';
 import { applyPatch, completeTask, serializeTask } from '../todoParser.js';
 
 export const OPS = [
@@ -27,8 +27,7 @@ function uniq(list) {
 }
 
 function shift(dateStr, days, today) {
-  const base = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) ? dateStr : today;
-  return dayjs(base).add(Number(days) || 0, 'day').format('YYYY-MM-DD');
+  return shiftDate(dateStr, Number(days) || 0, today);
 }
 
 /**

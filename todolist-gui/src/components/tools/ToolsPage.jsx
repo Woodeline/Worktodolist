@@ -24,7 +24,8 @@ import { dispatch } from '../../lib/actions.js';
 import { proposalToIntent } from '../../lib/proposals.js';
 import { logToolEvent } from '../../lib/toolEvents.js';
 import { loadToolMeta, saveToolMeta, toggleFavorite, touchMru } from '../../lib/toolStorage.js';
-import { hideToTray } from '../../lib/runtime.js';
+import { hideToTray, openToolWindow } from '../../lib/runtime.js';
+import { loadToolWindowMode } from '../../lib/toolWindowMode.js';
 
 // 懒加载组件必须保持稳定的标识，否则每次渲染 React 都会当成新组件、重新挂载
 // （状态全丢）。所以按 id 缓存，绝不在渲染里现调 lazy()。
@@ -92,6 +93,24 @@ export default function ToolsPage({ snapshot, store, request }) {
   );
 
   const backToWall = useCallback(() => setMode('wall'), []);
+
+  // 独立窗口：壳里创建 / 聚焦 tool-<id>，然后把主窗口退回工具墙。
+  // 番茄钟的计时主权由 usePomodoro 的窗口心跳处理，不在这里特判具体工具。
+  const openStandalone = useCallback(async () => {
+    if (!active || !active.standalone) return;
+    try {
+      const ok = await openToolWindow(active.id, {
+        compact: loadToolWindowMode(active.id) === 'compact',
+      });
+      if (ok) {
+        setMode('wall');
+        return;
+      }
+      if (store && store.showToast) store.showToast('独立窗口只在桌面版可用');
+    } catch {
+      if (store && store.showToast) store.showToast('打开独立窗口失败');
+    }
+  }, [active, store]);
 
   // 切页后聚焦：目标组件要等设置页卸载 / Suspense 解析完才挂载，
   // 所以按帧重试（沿用「切页后聚焦」的既有做法），不是只等一次 setTimeout。
@@ -219,6 +238,17 @@ export default function ToolsPage({ snapshot, store, request }) {
                   </h2>
                 </nav>
                 <span className="spacer" />
+                {active.standalone && (
+                  <button
+                    type="button"
+                    className="btn btn-sm tool-standalone"
+                    onClick={openStandalone}
+                    title="在独立窗口打开"
+                  >
+                    <Icon name="external-link" size={16} />
+                    <span className="tool-standalone-label">独立窗口</span>
+                  </button>
+                )}
                 <span className="tool-status">
                   {riskBadges(active).map((b) => (
                     <span key={b.label} className={'tool-risk is-' + b.tone}>

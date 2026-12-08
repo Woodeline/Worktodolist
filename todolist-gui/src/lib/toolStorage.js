@@ -115,7 +115,9 @@ export function saveToolMeta(meta) {
     mru: Array.isArray(meta && meta.mru) ? meta.mru.slice(0, 12) : [],
     favorites: Array.isArray(meta && meta.favorites) ? meta.favorites.slice(0, 24) : [],
   };
-  return safeSet(META_KEY, JSON.stringify(next)) ? next : next;
+  // 写失败不阻断本次会话：返回值始终是新 meta，下次启动会自然回落到旧值。
+  safeSet(META_KEY, JSON.stringify(next));
+  return next;
 }
 
 /** 把某个工具提到 MRU 队首（纯函数，返回新的 meta）。 */

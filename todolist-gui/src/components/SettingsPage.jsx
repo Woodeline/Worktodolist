@@ -26,6 +26,7 @@ import {
   useReadingDensity,
 } from '../lib/readingDensity.js';
 import Icon from './Icon.jsx';
+import { readAutostart, writeAutostart } from '../lib/autostart.js';
 import { SKINS, SKIN_LABELS, useSkin } from '../lib/skin.js';
 import {
   GROUP_DEFAULT_LABELS,
@@ -490,6 +491,59 @@ function DataSection({ store }) {
   );
 }
 
+// 开机启动：状态登记在操作系统里（Windows 注册表 / macOS LaunchAgent），所以读也走壳，
+// 不在 configStore 另存一份 —— 两份状态迟早分叉。登记失败时开关保持原状，不假装切过去了。
+function AutostartSection() {
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    readAutostart()
+      .then((v) => { if (alive) setOn(v); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      setOn(await writeAutostart(!on));
+    } catch {
+      // 保持原状
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="settings-group">
+      <div className="settings-group-side">
+        <h3 className="settings-group-title">启动</h3>
+      </div>
+      <div className="settings-fields">
+        <div className="settings-row">
+          <span className="settings-label">开机启动</span>
+          <div className="settings-control">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={on}
+              aria-label="开机启动"
+              className={'settings-toggle' + (on ? ' is-on' : '')}
+              onClick={toggle}
+              disabled={busy}
+            >
+              <span className="settings-toggle-knob" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // 窗口置顶统一走活动栏图钉与托盘菜单：设置页不再重复一份开关，
 // 避免同一个状态在三个地方各说各话。
 export default function SettingsPage({ onClose, projects, store, themeMode = 'auto', onPickTheme }) {
@@ -574,6 +628,7 @@ export default function SettingsPage({ onClose, projects, store, themeMode = 'au
 
             <section className="settings-cat" data-category="data" {...panel('data')}>
               <DataSection store={store} />
+              <AutostartSection />
             </section>
 
             <section className="settings-cat" data-category="shortcuts" {...panel('shortcuts')}>

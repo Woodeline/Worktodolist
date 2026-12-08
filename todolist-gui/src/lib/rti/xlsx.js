@@ -314,10 +314,16 @@ function zipRead(bytes) {
     const localAt = view.getUint32(off + 42, true);
     const name = utf8Dec.decode(bytes.subarray(off + 46, off + 46 + nameLen));
 
-    // 本地头里的名字/额外字段长度可能与目录项不同，必须以本地头为准
+    // 本地头里的名字/额外字段长度可能与目录项不同，必须以本地头为准。
+    // localAt 来自文件内容，畸形 / 恶意 xlsx 可以把它指到文件之外 —— 不校验就
+    // getUint16 会抛 DataView 的 RangeError，用户看到的是
+    // 「导入失败：Offset is outside the bounds of the DataView」这种英文技术黑话。
+    // 统一换成一句能读懂的中文。
+    if (localAt + 30 > bytes.length) throw new Error('xlsx 的 ZIP 目录损坏（条目指向文件之外）');
     const lNameLen = view.getUint16(localAt + 26, true);
     const lExtraLen = view.getUint16(localAt + 28, true);
     const dataAt = localAt + 30 + lNameLen + lExtraLen;
+    if (dataAt > bytes.length) throw new Error('xlsx 的 ZIP 目录损坏（条目数据越界）');
     const raw = bytes.subarray(dataAt, dataAt + csize);
     if (method === 0) files.set(name, raw);
     else if (method === 8) files.set(name, inflateRaw(raw));

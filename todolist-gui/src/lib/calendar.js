@@ -1,6 +1,7 @@
 // 日历视图：把清单按日期摊开的纯投影（无 DOM、无 store，node 环境可直接单测）。
 // 日期一律 YYYY-MM-DD 字符串、月份一律 YYYY-MM —— 与 sortFilter 同一条字典序比较口径。
 import dayjs from 'dayjs';
+import { shiftDate } from './date';
 import { compareAuto, searchMatch } from './sortFilter';
 
 // 周一首列（中文周惯例，与 TaskRow.nextMonday 的口径一致）。
@@ -18,10 +19,8 @@ export function shiftMonth(month, delta) {
   return dayjs(`${month}-01`).add(delta, 'month').format('YYYY-MM');
 }
 
-/** 日期迁移（跨月/跨年自动进位）。 */
-export function shiftDate(date, days) {
-  return dayjs(date).add(days, 'day').format('YYYY-MM-DD');
-}
+/** 日期迁移（跨月/跨年自动进位）；实现收敛到 lib/date.js（R-37）。 */
+export { shiftDate };
 
 /**
  * 月网格：固定 42 格（6 行 × 7 列），月与月之间网格高度不变，翻月时视线不跳。

@@ -165,11 +165,13 @@
   --fs-2xl: 24px;
   --fs-3xl: 32px;
   --fs-display: 22px;
-  /* 8 档之外的两个专用档（与 --fs-display 同一先例，不动冻结的 8 档）：
+  /* 8 档之外的专用档（与 --fs-display 同一先例，不动冻结的 8 档）：
      --fs-3xs 只给编辑浮窗的刻度标签（10px mono，登记簿的「刻度」）；
-     --fs-drawer-title 只给浮窗标题（18px，比正文控件拉开一档）。 */
+     --fs-drawer-title 只给浮窗标题（18px，比正文控件拉开一档）；
+     --fs-timer 只给番茄钟的大号读数（工具内的英雄数字，不参与正文层级）。 */
   --fs-3xs: 10px;
   --fs-drawer-title: 18px;
+  --fs-timer: clamp(56px, 9vw, 88px);
 
   /* --- 阅读密度（设置页「阅读密度」节）：列表正文 / 侧栏条目的默认字号档。
          8 档数值冻结，这里只选「用哪一档」；运行时往 documentElement 写 --pref-fs-*，
@@ -394,6 +396,19 @@
   --ramp-3: #a3cdb4;
   --ramp-4: #4f8f6d; /* 对轨道 ramp-1 ≥3:1 */
   --ramp-5: #1e6b4f;
+
+  /* --- 番茄钟（2026-11-26）：工具内的一张小舞台，跟参考稿的暖粉纸面走。
+         与 --chart-* 同一先例：工具自有配色，不借用状态语义，也不随三档皮肤换。
+         深色版在下面单独换值；肤色块不重述这组令牌。 --- */
+  --pomo-card: #e8dbd8;
+  --pomo-card-2: #ddcac7;
+  --pomo-foot: #eee3e0;
+  --pomo-ring-track: #f6ece9;
+  --pomo-ring: #b39b97;
+  --pomo-active: #f7f6f2;
+  --pomo-start: #d64545;
+  --pomo-start-fg: #ffffff;
+  --pomo-start-hover: #c43a3a;
 }
 
 /* 暗色：同一套语义令牌换值，组件代码一行不动。
@@ -526,6 +541,17 @@
   --ramp-3: #2b5440;
   --ramp-4: #4a8a68;
   --ramp-5: #86cda8;
+
+  /* 番茄钟（暗色）：同一张舞台换成暗玫瑰；主按钮的红保持品牌色 */
+  --pomo-card: #2b2321;
+  --pomo-card-2: #211b1a;
+  --pomo-foot: #332927;
+  --pomo-ring-track: #3c322f;
+  --pomo-ring: #907c78;
+  --pomo-active: #40352f;
+  --pomo-start: #d64545;
+  --pomo-start-fg: #ffffff;
+  --pomo-start-hover: #e05a5a;
 }
 
 /* --- 外观主题令牌（2026-11-18 三档皮肤）：皮肤也是令牌层的一部分 ——
@@ -545,7 +571,7 @@
   --field-bg: #f1eee6;
   --text: #201d18;
   --text-2: #4c483f;
-  --muted: #6e6a60;
+  --muted: #666258;
   --accent: #1f6f4a;
   --accent-hover: #175c3c;
   --accent-fg: #ffffff;
@@ -570,7 +596,7 @@
   --field-bg: #242119;
   --text: #e9e4d8;
   --text-2: #c4beb0;
-  --muted: #948d7e;
+  --muted: #9d9687;
   --accent: #7fb894;
   --accent-hover: #93c8a6;
   --accent-fg: #171613;
@@ -595,8 +621,8 @@
   --field-bg: #ece8dd;
   --text: #23201a;
   --text-2: #4e4a41;
-  --muted: #6e6858;
-  --accent: #8a6420;
+  --muted: #625c4c;
+  --accent: #825d1b;
   --accent-hover: #7a5716;
   --accent-fg: #ffffff;
   --accent-soft: #ece2cd;
@@ -624,7 +650,7 @@
   --field-bg: #221f19;
   --text: #e9e4d8;
   --text-2: #c2bcae;
-  --muted: #9a9384;
+  --muted: #9d9687;
   --accent: #d9a441;
   --accent-hover: #e2b45c;
   --accent-fg: #141311;
@@ -4886,6 +4912,53 @@ mark {
   gap: var(--sp-2);
 }
 
+/* 开机启动开关（设置页「启动」节）：轨道 + 圆钮，只用语义令牌。
+   关 = --surface-3 轨；开 = --accent 轨、圆钮取 --accent-fg。
+   圆钮走 transform，切换时轨道尺寸零变化。 */
+.settings-toggle {
+  position: relative;
+  inline-size: 34px;
+  block-size: 20px;
+  padding: 0;
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-lg);
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.settings-toggle.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.settings-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.settings-toggle:disabled {
+  cursor: default;
+}
+
+.settings-toggle-knob {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: var(--r-lg);
+  background: var(--text-2);
+  transition: transform var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
+}
+
+.settings-toggle.is-on .settings-toggle-knob {
+  background: var(--accent-fg);
+  transform: translateX(14px);
+}
+
 /* --- 阅读密度：侧栏 / 列表的字号与行距（设置页「阅读密度」节）---
    两列（侧栏 / 列表）× 两行（字号 / 行距），全是按钮组，没有数值输入。
    每档按钮自带样张：字号按该档真实字号画「A」，行距按该档真实疏密画三线 ——
@@ -5561,6 +5634,10 @@ mark {
 .tool-head-icon {
   display: flex;
   color: var(--muted);
+}
+
+.tool-standalone {
+  flex-shrink: 0;
 }
 
 .tool-title {
@@ -6714,6 +6791,557 @@ mark {
 }
 
 /* ============================================================================
+   8.3 · 番茄钟（2026-11-26，参照稿：暖粉舞台 + 三段模式 + 大圆环）
+   ----------------------------------------------------------------------------
+   这是工具内的一张舞台，不是普通卡片：颜色走自己的一组 --pomo-* 令牌
+   （与 --chart-* 同一先例，不随皮肤换）。大号 mono 读数 + 一条细圆环，
+   底部只留重置 / 红色主按钮 / 跳过；没有说明文字和打卡徽章。
+   ========================================================================== */
+.pomodoro-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  max-width: 1040px;
+  min-height: 600px;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  background: linear-gradient(165deg, var(--pomo-card), var(--pomo-card-2));
+  border: 0;
+  border-radius: 28px;
+  box-shadow: var(--sh-2);
+}
+
+.pomodoro-tabs {
+  align-self: center;
+  display: inline-flex;
+  gap: 2px;
+  margin-top: var(--sp-5);
+  padding: 4px;
+  background: var(--pomo-ring-track);
+  border-radius: 999px;
+}
+
+.pomodoro-tab {
+  height: 32px;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.pomodoro-tab:hover {
+  color: var(--text);
+}
+
+.pomodoro-tab.is-on {
+  background: var(--pomo-active);
+  color: var(--text);
+  font-weight: var(--fw-emph);
+  box-shadow: var(--sh-1);
+}
+
+.pomodoro-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pomodoro-dial {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4);
+}
+
+.pomodoro-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(62%, 440px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.pomodoro-ring circle {
+  fill: none;
+  stroke-width: 2;
+}
+
+.pomodoro-read {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.pomodoro-clock {
+  font-family: var(--font-mono);
+  font-size: var(--fs-timer);
+  font-weight: var(--fw-emph);
+  line-height: 1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pomodoro-round {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* 独立窗的尺寸切换：标准 / 中等看圆环，迷你窗退成一条线性进度 */
+.pomodoro-compact,
+.pomodoro-mini-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.pomodoro-compact {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  z-index: 2;
+}
+
+.pomodoro-compact:hover,
+.pomodoro-mini-expand:hover {
+  color: var(--text);
+  background: var(--pomo-card-2);
+}
+
+.pomodoro-compact:focus-visible,
+.pomodoro-mini-expand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pomodoro-mini-head {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
+.pomodoro-mini-mode {
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  font-family: var(--font-mono-cjk);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+
+.pomodoro-mini-mode:hover {
+  color: var(--text);
+}
+
+.pomodoro-mini-mode:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pomodoro-mini-track {
+  display: none;
+  flex-shrink: 0;
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  background: var(--pomo-ring-track);
+  border-radius: var(--r-xs);
+}
+
+.pomodoro-mini-track > span {
+  display: block;
+  height: 100%;
+  background: var(--pomo-ring);
+  transition: width var(--dur-1) linear;
+}
+
+.pomodoro-foot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-6);
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--pomo-foot);
+  border-top: 1px solid var(--pomo-card-2);
+}
+
+.pomodoro-icon-btn {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.pomodoro-icon-btn:hover {
+  background: var(--pomo-card-2);
+  color: var(--text);
+}
+
+/* 空闲且已是满时长时重置无事可做：压淡但保留位置，底栏三枚不动 */
+.pomodoro-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pomodoro-icon-btn:disabled:hover {
+  background: transparent;
+  color: var(--text-2);
+}
+
+.pomodoro-icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pomodoro-play {
+  width: 64px;
+  height: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pomo-start);
+  color: var(--pomo-start-fg);
+  box-shadow: var(--sh-2);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+
+.pomodoro-play:hover {
+  background: var(--pomo-start-hover);
+}
+
+.pomodoro-play:active {
+  transform: scale(0.96);
+}
+
+.pomodoro-play:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* ============================================================================
+   8.4 · 计算器（2026-11-29）
+   ----------------------------------------------------------------------------
+   标准四则键帽 + 历史条；视觉仍走登记簿：凹槽读数、发丝键线、accent 等号。
+   ========================================================================== */
+.calculator-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.calculator-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+}
+
+.calculator-display {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-height: 92px;
+  padding: var(--sp-3);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.calculator-display-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 16px;
+}
+
+.calculator-expr {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  color: var(--muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calculator-back,
+.calculator-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.calculator-back:hover,
+.calculator-copy:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.calculator-back:focus-visible,
+.calculator-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.calculator-value {
+  min-height: 36px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xl);
+  line-height: 1.1;
+  color: var(--text);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-value.is-error {
+  font-size: var(--fs-lg);
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+.calculator-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-1);
+}
+
+.calculator-key {
+  height: 42px;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.calculator-key:hover {
+  background: var(--surface-2);
+}
+
+.calculator-key:active {
+  background: var(--surface-3);
+}
+
+.calculator-key:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.calculator-key.is-util {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+
+.calculator-key.is-op {
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+
+.calculator-key.is-op:hover,
+.calculator-key.is-util:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.calculator-key.is-eq {
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.calculator-key.is-eq:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.calculator-key.span-2 {
+  grid-column: span 2;
+}
+
+.calculator-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  max-height: 430px;
+  padding: var(--sp-3);
+  overflow: hidden;
+}
+
+.calculator-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: var(--sp-2);
+}
+
+.calculator-history-head .tool-sec-title {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.calculator-history-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.calculator-history-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-2);
+  color: var(--text-2);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--row-line);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.calculator-history-row:hover {
+  background: var(--surface-2);
+}
+
+.calculator-history-row:last-child {
+  border-bottom: 0;
+}
+
+.calculator-history-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.calculator-history-expr {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calculator-history-result {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.calculator-empty {
+  margin: 0;
+  padding: var(--sp-3) 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+@media (pointer: coarse) {
+  .calculator-key {
+    height: 48px;
+  }
+}
+
+/* ============================================================================
+   8.5 · 独立工具窗口（2026-11-29）
+   ----------------------------------------------------------------------------
+   ?standalone=<tool> 打开的窗口只有工具本体，没有应用外壳；原生标题栏由 Rust
+   的 WebviewWindowBuilder 负责，这里只保证根节点撑满窗口、工具自己的滚动区正常。
+   ========================================================================== */
+.standalone-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.standalone-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.standalone-missing {
+  padding: var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* ============================================================================
    6 · 上下文菜单（右键 / 应用菜单）
    ========================================================================== */
 .ctx-anchor {
@@ -7331,6 +7959,16 @@ mark {
 [data-skin="night"] .task-row:hover .task-head,
 [data-skin="night"] .task-row:focus-visible .task-head { transform: none; }
 
+/* 夜航读数行行内右对齐常驻，而行内快捷按钮悬停时也落在右端 —— 不给按钮让位，
+   四枚图标就压在日期 / 分类上，读起来像「悬停没弹按钮」（2026-12-07 用户报）。
+   给读数行让出一条固定动作槽：右缘止于快捷按钮左侧，按钮浮出时各有其位；
+   读数全程常驻、只改 margin 不改行高，相邻行零变化。触屏不浮按钮，不留空槽。 */
+@media (hover: hover) {
+  [data-skin="night"] .task-meta {
+    margin-right: calc(var(--row-quick-w) + var(--sp-2));
+  }
+}
+
 /* --- 原版行悬停：轻微浮起 + 下缘映影（2026-11-23） ---
    只挂原版；素纸 / 夜航保持原有的悬停底色，不跟浮起。
    只动 transform / 阴影 / 背景 / 边框色，行高与相邻行位置零变化；
@@ -7747,6 +8385,19 @@ mark {
     padding: var(--sp-2) var(--sp-3);
   }
 
+  /* 窄屏工具页头只留必要信息：装饰图标退场，独立窗口按钮收成图标 */
+  .tool-head-icon {
+    display: none;
+  }
+
+  .tool-standalone {
+    padding: 0 var(--sp-1);
+  }
+
+  .tool-standalone-label {
+    display: none;
+  }
+
   .tool-body {
     padding-inline: var(--sp-3);
   }
@@ -7757,6 +8408,46 @@ mark {
 
   .tool-sec {
     padding: var(--sp-3);
+  }
+
+  /* 番茄钟舞台在窄屏收一档：520 高、圆角 20、底栏间距收紧。
+     .tool-sec 的窄屏 padding 会晚于舞台规则生效，用复合选择器把全幅舞台钉回 0。 */
+  .pomodoro-stage,
+  .tool-sec.pomodoro-stage {
+    min-height: 520px;
+    padding: 0;
+    border-radius: 20px;
+  }
+
+  .pomodoro-tabs {
+    margin-top: var(--sp-4);
+  }
+
+  .pomodoro-tab {
+    padding: 0 var(--sp-3);
+  }
+
+  .pomodoro-foot {
+    gap: var(--sp-5);
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .pomodoro-play {
+    width: 56px;
+    height: 56px;
+  }
+
+  /* 计算器：窄屏单列，读数降一档，历史限高避免把键盘顶出屏 */
+  .calculator-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calculator-value {
+    font-size: var(--fs-2xl);
+  }
+
+  .calculator-history {
+    max-height: 240px;
   }
 
   .tool-field {
@@ -7936,6 +8627,21 @@ mark {
     min-height: 44px;
   }
 
+  /* 开机启动开关：触屏上轨道撑到 44×26，圆钮与行程同步放大。 */
+  .settings-toggle {
+    inline-size: 44px;
+    block-size: 26px;
+  }
+
+  .settings-toggle-knob {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  .settings-toggle.is-on .settings-toggle-knob {
+    transform: translateX(18px);
+  }
+
   /* 组头的一键展开 / 收起：触屏上把 18px 的图标钮撑到 30px 见方。
      组头自身只有一行高，撑到 44 会把标题行顶起来；30 已够拇指点中，
      又不至于把「全部任务 15」那一行读成一条按钮栏。 */
@@ -8058,4 +8764,125 @@ mark {
     /* 6×44 + 5×1px 格线 + 2px 外框 */
     min-height: 271px;
   }
+}
+
+/* ============================================================================
+   8.6 · 独立番茄钟的三档构图（2026-11-29）
+   ----------------------------------------------------------------------------
+   不是整体等比缩小：
+     · 标准窗（≥520×560）：圆环 + 三段模式 + 底栏，舞台撑满窗口；
+     · 中等窗（≤519 宽或 ≤559 高）：圆环退场，改成一条线性进度，模式/底栏保留；
+     · 迷你窗（≤379 宽或 ≤279 高）：只留模式 + 大读数 + 进度 + 播放/重置/展开。
+   只作用于 .standalone-app，主工具页的番茄钟仍是完整舞台。
+   ========================================================================== */
+.standalone-app[data-tool="pomodoro"] .tool-body {
+  padding: 12px;
+}
+
+.standalone-app[data-tool="pomodoro"] .tool-layout-workbench,
+.standalone-app[data-tool="pomodoro"] .pomodoro-stage {
+  height: 100%;
+}
+
+.standalone-app[data-tool="pomodoro"] .pomodoro-stage {
+  min-height: 0;
+  border-radius: 24px;
+}
+
+/* 中等窗：去掉圆环，改用线性进度；构图从“表盘”变成“读数条” */
+@media (max-width: 519px), (max-height: 559px) {
+  .standalone-app[data-tool="pomodoro"] .tool-body {
+    padding: 10px;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-ring {
+    display: none;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-stage {
+    border-radius: 20px;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-dial {
+    padding: var(--sp-2);
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-tabs {
+    margin-top: var(--sp-3);
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-mini-track {
+    display: block;
+    width: auto;
+    margin: 0 var(--sp-4) var(--sp-2);
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-foot {
+    padding: var(--sp-3) var(--sp-4);
+  }
+}
+
+/* 迷你窗：只留模式 / 读数 / 进度 / 播放+重置 / 展开 */
+@media (max-width: 379px), (max-height: 279px) {
+  .standalone-app[data-tool="pomodoro"] .tool-body {
+    padding: 8px;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-stage {
+    justify-content: space-between;
+    gap: 0;
+    padding: 8px 10px;
+    border-radius: 14px;
+    box-shadow: none;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-tabs,
+  .standalone-app[data-tool="pomodoro"] .pomodoro-ring,
+  .standalone-app[data-tool="pomodoro"] .pomodoro-round,
+  .standalone-app[data-tool="pomodoro"] .pomodoro-compact,
+  .standalone-app[data-tool="pomodoro"] .pomodoro-skip {
+    display: none;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-mini-head {
+    display: flex;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-dial {
+    flex: 0 0 auto;
+    padding: 0;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-clock {
+    font-size: var(--fs-3xl);
+    line-height: 1;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-mini-track {
+    display: block;
+    width: 100%;
+    margin: 0;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-foot {
+    gap: var(--sp-4);
+    padding: 0;
+    background: transparent;
+    border-top: 0;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .standalone-app[data-tool="pomodoro"] .pomodoro-play {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* 独立窗标准档的圆环比主工具页更贴近窗口：520 宽时 62% 只剩 307，显得空 */
+.standalone-app[data-tool="pomodoro"] .pomodoro-ring {
+  width: min(74%, 440px);
 }

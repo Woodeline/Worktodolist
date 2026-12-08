@@ -5,6 +5,7 @@
 // - 完成行中的优先级位于两个日期之后（与 done.txt 实际数据一致）
 // - 时间片段（如 13:45）不视为 key:value 标签
 import { parseRecurrence } from './recurrence';
+import { isIsoDate, isValidRemind } from './date';
 
 const COMPLETED_HEAD_RE = /^(?:(\d{4}-\d{2}-\d{2}) )?(?:(\d{4}-\d{2}-\d{2}) )?(.*)$/;
 const NORMAL_HEAD_RE = /^(?:\(([A-Z])\) )?(?:(\d{4}-\d{2}-\d{2}) )?(.*)$/;
@@ -56,15 +57,9 @@ export function collectStableIds(entries) {
   return set;
 }
 
-// rem: 标签的值是一次性提醒时刻（本地时间）：YYYY-MM-DDTHH:mm
-// 编辑浮窗的 datetime-local 控件产出的正是这个形状，两端零转换。
-export function isValidRemind(s) {
-  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) return false;
-  if (!isValidDate(s.slice(0, 10))) return false;
-  const hh = Number(s.slice(11, 13));
-  const mm = Number(s.slice(14, 16));
-  return hh <= 23 && mm <= 59;
-}
+// 日期 / 提醒时刻的校验在 lib/date.js（R-04 / R-37）；这里只保留对外导出，
+// 老调用方（测试 / 组件）不用改 import 路径。
+export { isIsoDate as isValidDate, isValidRemind };
 
 let idSeed = 0;
 
@@ -76,17 +71,6 @@ function makeId(raw) {
   }
   idSeed += 1;
   return `${h.toString(36)}-${idSeed}`;
-}
-
-export function isValidDate(s) {
-  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const y = Number(s.slice(0, 4));
-  const m = Number(s.slice(5, 7));
-  const d = Number(s.slice(8, 10));
-  if (m < 1 || m > 12) return false;
-  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
-  return d >= 1 && d <= days;
 }
 
 function baseTask() {
@@ -118,48 +102,79 @@ function isBlankTask(task) {
 }
 
 // 将剩余文本拆为 标题/@分类/+项目/key:value 标签
+//
+// 标题内部的空白**原样保留**（2026-12-04）：旧实现 `split(/\s+/)` + `join(' ')`
+// 会把 `对齐  表格  列宽` 压成 `对齐 表格 列宽` —— 用户只是在编辑浮窗里改了个日期，
+// 落盘时他排的版就悄悄变了。纯文本是唯一数据源，程序不该替用户重排空格。
+// 只有「标签 / 分类 / 项目把标题隔开」的地方才退回单空格（那里原本的空白没有意义）。
+const WS_RE = /^\s+$/;
+
 function tokenizeRest(rest, task) {
   const titleParts = [];
-  for (const word of rest.split(/\s+/)) {
-    if (!word) continue;
+  // 捕获组拆出「词 / 空白」交替序列，pendingSep 记下紧挨当前词之前的原始空白。
+  let pendingSep = '';
+  let prevWasTitle = false;
+  for (const piece of rest.split(/(\s+)/)) {
+    if (!piece) continue;
+    if (WS_RE.test(piece)) {
+      pendingSep = piece;
+      continue;
+    }
+    const word = piece;
     const proj = PROJECT_RE.exec(word);
     if (proj) {
       task.projects.push(proj[1]);
+      prevWasTitle = false;
       continue;
     }
     const ctx = CONTEXT_RE.exec(word);
     if (ctx) {
       task.contexts.push(ctx[1]);
+      prevWasTitle = false;
       continue;
     }
     const tag = TAG_RE.exec(word);
     if (tag) {
       const key = tag[1];
       const value = tag[2];
-      if (key === 'due' && !task.dueDate) task.dueDate = value;
-      else if (key === 't' && !task.thresholdDate) task.thresholdDate = value;
+      // due: / t: 与 rem: 同构：只有真实存在的日期才当日期用。
+      // 非法值**不静默丢弃**，原样留在 extraTags（编辑浮窗里看得见），
+      // 否则 `due:2026-02-30` 会让任务从日历消失、两处读数各说一个日期（R-04）。
+      if (key === 'due' && !task.dueDate && isIsoDate(value)) task.dueDate = value;
+      else if (key === 't' && !task.thresholdDate && isIsoDate(value)) task.thresholdDate = value;
       else if (key === 'rem' && !task.remindAt && isValidRemind(value)) task.remindAt = value;
       else if (key === 'star' && !task.starValue) task.starValue = value;
-      // 非法的 id: 直接丢掉而不是塞进 extraTags —— 否则编辑浮窗会显示一个
-      // 「id: 乱码」的标签，而它既不是用户写的，也不是我们能用的。
+      // id: / parent: —— 认不出的值**原样留在 extraTags**（2026-12-04 改）。
+      // 旧实现直接丢弃，后果是用户手写的 `id:AB` 在**编辑该行后**从 todo.txt 里
+      // 静默消失：他只是改了个日期，落盘却少了一枚标签。纯文本是唯一数据源，
+      // 程序不该替用户删东西。留在 extraTags 后编辑浮窗里看得见，序列化时写回原样，
+      // 往返稳定（parse → serialize → parse 结果不变）。
+      // 「不认作引用关系」这一半没变：stableId / parentId 仍然是 null，
+      // 子任务不会挂到一个乱码 ID 上，重复规则也不会认它。
       else if (key === 'id') {
         if (!task.stableId && isValidStableId(value)) task.stableId = value;
-      }
-      // parent: 同 id: —— 引用别人的 ID，非法值没有意义，丢了比显示出来强。
-      else if (key === 'parent') {
+        else task.extraTags.push({ key, value });
+      } else if (key === 'parent') {
         if (!task.parentId && isValidStableId(value)) task.parentId = value;
+        else task.extraTags.push({ key, value });
       }
-      // rec: 与上面三个相反 —— 它是**用户自己写的**规则，不是系统分配的引用，
-      // 所以认不出的值原样留在 extraTags（编辑浮窗里看得见），不静默吞掉。
+      // rec: 与 id:/parent: 同构 —— 它是**用户自己写的**规则，认不出的值原样留在
+      // extraTags（编辑浮窗里看得见），不静默吞掉。
       else if (key === 'rec') {
         if (!task.recurrence && parseRecurrence(value)) task.recurrence = value.trim().toLowerCase();
         else task.extraTags.push({ key, value });
       } else task.extraTags.push({ key, value });
+      // 标签把标题隔开了：它前后那一段空白不再属于标题，接续时退回单空格。
+      prevWasTitle = false;
       continue;
     }
-    titleParts.push(word);
+    // 标题词：紧邻的前一个词也是标题时，沿用原文那一段空白（保住用户排的版）；
+    // 否则（前面是标签 / 分类 / 项目，或这是第一个词）用单空格接续。
+    if (titleParts.length === 0) titleParts.push(word);
+    else titleParts.push(prevWasTitle ? pendingSep + word : ` ${word}`);
+    prevWasTitle = true;
   }
-  task.title = titleParts.join(' ');
+  task.title = titleParts.join('');
 }
 
 // 解析单行；返回带 kind 的条目（task / raw）
@@ -175,8 +190,8 @@ export function parseSingleLine(line) {
     const head = COMPLETED_HEAD_RE.exec(body);
     const completedAt = head[1];
     const createdAt = head[2];
-    if (isValidDate(completedAt)) task.completedAt = completedAt;
-    if (isValidDate(createdAt)) task.createdAt = createdAt;
+    if (isIsoDate(completedAt)) task.completedAt = completedAt;
+    if (isIsoDate(createdAt)) task.createdAt = createdAt;
     rest = head[3];
     const prio = PRIORITY_RE.exec(rest);
     if (prio[1]) task.priority = prio[1];
@@ -184,7 +199,7 @@ export function parseSingleLine(line) {
   } else {
     const head = NORMAL_HEAD_RE.exec(line);
     task.priority = head[1] || null;
-    if (isValidDate(head[2])) task.createdAt = head[2];
+    if (isIsoDate(head[2])) task.createdAt = head[2];
     rest = head[3];
   }
 
@@ -196,12 +211,25 @@ export function parseSingleLine(line) {
   return task;
 }
 
-// 解析整个文件文本；忽略空行，保留注释行与不可解析行
+// 解析整个文件文本；保留注释行、空行与不可解析行
+//
+// 空行**保留成 kind:'blank'**（2026-12-04）：旧实现直接跳过，于是
+// `# 说明\n\n任务\n` 往返一次就变成 `# 说明\n任务\n` —— 用户拿空行做的分节、
+// 段落分隔在「打开编辑保存」之间悄悄没了。纯文本是唯一数据源，程序不该替用户删空行。
+//
+// ⚠ 末尾那一个 '' 是「文件以换行结尾」的产物，**不是**真的空行：留它会让每次写盘
+// 都多出一个空行（往返一次长一行，文件越写越松）。
 export function parseFile(text) {
   const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   const entries = [];
-  for (const line of normalized.split('\n')) {
-    if (line.trim() === '') continue;
+  for (const line of lines) {
+    if (line.trim() === '') {
+      // raw 原样留着（含只由空格 / 制表符构成的行），序列化时写回原样
+      entries.push({ id: makeId(line), kind: 'blank', raw: line });
+      continue;
+    }
     if (line.trim().startsWith('#')) {
       entries.push({ id: makeId(line), kind: 'comment', raw: line });
       continue;
@@ -254,7 +282,13 @@ export function serializeTask(task) {
 }
 
 export function serializeEntries(entries) {
-  const lines = entries.map((e) => (e.kind === 'task' ? serializeTask(e) : e.raw.trimEnd()));
+  // blank 行写回它自己的 raw（可能是空串，也可能是只含空白的行），不能 trimEnd ——
+  // trimEnd 会把「只含空格的行」抹成空行，那还是一次静默改写。
+  const lines = entries.map((e) => {
+    if (e.kind === 'task') return serializeTask(e);
+    if (e.kind === 'blank') return e.raw;
+    return e.raw.trimEnd();
+  });
   return lines.length > 0 ? `${lines.join('\n')}\n` : '';
 }
 
@@ -323,8 +357,8 @@ export function parseQuickInput(str) {
     if (tag) {
       const key = tag[1];
       const value = tag[2];
-      if (key === 'due' && !result.dueDate) result.dueDate = value;
-      else if (key === 't' && !result.thresholdDate) result.thresholdDate = value;
+      if (key === 'due' && !result.dueDate && isIsoDate(value)) result.dueDate = value;
+      else if (key === 't' && !result.thresholdDate && isIsoDate(value)) result.thresholdDate = value;
       else if (key === 'rem' && !result.remindAt && isValidRemind(value)) result.remindAt = value;
       else if (key === 'star' && !result.starValue) result.starValue = value;
       // rec: 在快速添加里是**允许用户手打**的（「每周一交周报 rec:mon」），

@@ -1,10 +1,12 @@
 // 日期字段的值转换 —— 界面用 Date，落盘仍是 todo.txt 的 ISO 形状。
 // 纯函数：不碰 DOM；makePresets 传入固定 base 时也不读时钟，方便无 jsdom 环境单测。
 //
-// 形状契约（lib/todoParser.js）：
+// 形状契约（lib/date.js）：
 //   due:  YYYY-MM-DD
 //   rem:  YYYY-MM-DDTHH:mm
 // 任何日期控件都必须产出这两个形状，不能扩展纯文本数据模型。
+// 合法性（2 月 30 日这类进位值）统一走 lib/date.js#isIsoDate，不再各写一套。
+import { isIsoDate } from './date';
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})/;
 const TIME_RE = /T(\d{2}):(\d{2})/;
@@ -13,12 +15,6 @@ export const DEFAULT_TIME = '09:00';
 
 function pad(n) {
   return String(n).padStart(2, '0');
-}
-
-/** 形状合法不代表日期合法：2 月 30 日会被 Date 自动进位，必须挡掉。 */
-function validYmd(y, mo, d) {
-  const probe = new Date(y, mo - 1, d);
-  return probe.getFullYear() === y && probe.getMonth() === mo - 1 && probe.getDate() === d;
 }
 
 export function formatISODate(date) {
@@ -30,13 +26,10 @@ export function formatISODate(date) {
 export function parseDateValue(value) {
   if (typeof value !== 'string' || !value) return { date: null, time: '' };
   const m = DATE_RE.exec(value);
-  if (!m) return { date: null, time: '' };
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  if (!validYmd(y, mo, d)) return { date: null, time: '' };
-  const date = new Date(y, mo - 1, d);
+  if (!m || !isIsoDate(m[0])) return { date: null, time: '' };
   const t = TIME_RE.exec(value);
+  if (t && (Number(t[1]) > 23 || Number(t[2]) > 59)) return { date: null, time: '' };
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return { date, time: t ? `${t[1]}:${t[2]}` : '' };
 }
 
@@ -53,10 +46,11 @@ export function formatDateShort(value, withTime) {
   const m = DATE_RE.exec(value);
   if (!m) return '';
   // 与 parseDateValue 同一口径：脏值不能「读数说有日期、控件说未设置」。
-  if (!validYmd(Number(m[1]), Number(m[2]), Number(m[3]))) return '';
+  if (!isIsoDate(m[0])) return '';
   const base = `${m[1]}/${m[2]}/${m[3]}`;
   if (!withTime) return base;
   const t = TIME_RE.exec(value);
+  if (t && (Number(t[1]) > 23 || Number(t[2]) > 59)) return '';
   return t ? `${base} ${t[1]}:${t[2]}` : base;
 }
 

@@ -157,6 +157,13 @@ fn is_completed_line(line: &str) -> bool {
     line == "x" || line.starts_with("x ")
 }
 
+/// 两条提醒扫描路径共用的过滤口径：空行、注释行、已完成行都不提醒。
+/// 过去只有 collect_due 补了完成行过滤，collect 会把 `x ... due:...` 当成
+/// 永远逾期的活跃任务，每天 09:00 弹一次（R-06）。
+fn should_skip(line: &str) -> bool {
+    line.is_empty() || line.starts_with('#') || is_completed_line(line)
+}
+
 /// 已提醒记录文件的路径。
 fn fired_path(dir: &Path) -> PathBuf {
     dir.join(".worktodolist").join("remind-fired.txt")
@@ -174,10 +181,22 @@ fn load_fired(dir: &Path) -> HashSet<String> {
         .unwrap_or_default()
 }
 
+/// 按 `|` 后的 rem 时刻排序（ISO 字符串字典序 = 时间序），同时刻再按整串定序。
+/// key 形如 `<title hash>|<rem>`；只按整串排会变成按 hash 的伪随机序，
+/// 截断时可能丢掉最近写入的 key，导致近期提醒重复弹一次（R-49）。
+fn sort_fired_keys(keys: &mut [String]) {
+    keys.sort_by(|a, b| {
+        let ta = a.split_once('|').map(|(_, t)| t).unwrap_or(a.as_str());
+        let tb = b.split_once('|').map(|(_, t)| t).unwrap_or(b.as_str());
+        ta.cmp(tb).then_with(|| a.cmp(b))
+    });
+}
+
 fn save_fired(dir: &Path, fired: &HashSet<String>) {
     let mut keys: Vec<String> = fired.iter().cloned().collect();
-    // 按 key 排序保证文件内容确定；超出上限丢最旧的（丢了的后果只是可能重复弹一次，可接受）
-    keys.sort();
+    // 按提醒时刻排序保证文件内容确定；超出上限丢最旧的
+    // （丢了的后果只是可能重复弹一次，可接受）
+    sort_fired_keys(&mut keys);
     let start = keys.len().saturating_sub(FIRED_KEEP);
     let body = keys[start..].join("\n");
     let body = if body.is_empty() { String::new() } else { format!("{body}\n") };
@@ -207,7 +226,7 @@ pub fn collect_due(text: &str, now: &str, fired: &HashSet<String>) -> Vec<DueRem
     let mut out = Vec::new();
     for raw in text.lines() {
         let line = raw.trim();
-        if line.is_empty() || is_completed_line(line) {
+        if should_skip(line) {
             continue;
         }
         let Some(rem) = rem_of(line) else {
@@ -273,7 +292,7 @@ pub fn collect(text: &str, today: &str) -> Vec<Reminder> {
 
     for raw in text.lines() {
         let line = raw.trim();
-        if line.is_empty() {
+        if should_skip(line) {
             continue;
         }
         let Some(due) = due_of(line) else {
@@ -525,6 +544,15 @@ mod tests {
         assert!(collect("没有日期的任务\n", "2026-10-10").is_empty());
     }
 
+    /// R-06：完成行与注释行都不该被当成活跃任务提醒。
+    #[test]
+    fn collect_skips_completed_and_comment_lines() {
+        let text = "# 说明 due:2026-10-01\nx 2026-10-01 已交 due:2026-10-01\n(A) 活跃 due:2026-10-09\n";
+        let got = collect(text, "2026-10-10");
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].title, "活跃");
+    }
+
     #[test]
     fn civil_days_roundtrip() {
         let d = days_from_civil(2026, 10, 10);
@@ -606,9 +634,37 @@ mod tests {
         assert_eq!(got[0].title, "交周报");
     }
 
+    /// R-06：注释行带 rem: 也不弹。
+    #[test]
+    fn collect_due_skips_comment_lines() {
+        let text = "# 说明 rem:2026-10-23T15:00\n交周报 rem:2026-10-23T16:00\n";
+        let got = collect_due(text, "2026-10-23T16:00", &HashSet::new());
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].title, "交周报");
+    }
+
     #[test]
     fn title_excludes_rem_tag() {
         assert_eq!(title_of("交周报 rem:2026-10-23T15:00 due:2026-10-24"), "交周报");
+    }
+
+    /// R-49：截断前按 rem 时刻排序，保留的必须是最近的，而不是 hash 最大的。
+    #[test]
+    fn fired_keys_sort_by_time_not_hash() {
+        let mut keys = vec![
+            "ff|2026-10-03T09:00".to_string(),
+            "aa|2026-10-01T09:00".to_string(),
+            "00|2026-10-02T09:00".to_string(),
+        ];
+        sort_fired_keys(&mut keys);
+        assert_eq!(
+            keys,
+            vec![
+                "aa|2026-10-01T09:00",
+                "00|2026-10-02T09:00",
+                "ff|2026-10-03T09:00",
+            ]
+        );
     }
 
     #[test]

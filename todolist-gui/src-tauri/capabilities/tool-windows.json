@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tool-windows",
+  "description": "独立的番茄钟 / 计算器窗口：只保留基础 IPC 与通知，不给文件、对话框等主窗口能力。",
+  "windows": ["tool-pomodoro", "tool-calculator"],
+  "permissions": ["core:default", "notification:default"]
+}

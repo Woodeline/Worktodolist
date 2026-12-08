@@ -143,6 +143,108 @@ fn app_set_always_on_top(app: tauri::AppHandle, enabled: bool) {
     apply_always_on_top(&app, enabled);
 }
 
+/// 独立工具窗的规格：窗口标签 / 标题 / 尺寸 / 最小尺寸。compact 只对番茄钟有意义
+/// （迷你窗）；两处命令共用这一张表，加工具只改这里。
+struct ToolWindowSpec {
+    label: &'static str,
+    title: &'static str,
+    size: (f64, f64),
+    min_size: (f64, f64),
+}
+
+fn tool_window_spec(tool: &str, compact: bool) -> Option<ToolWindowSpec> {
+    match (tool, compact) {
+        ("pomodoro", true) => Some(ToolWindowSpec {
+            label: "tool-pomodoro",
+            title: "番茄钟",
+            size: (300.0, 170.0),
+            min_size: (280.0, 150.0),
+        }),
+        ("pomodoro", false) => Some(ToolWindowSpec {
+            label: "tool-pomodoro",
+            title: "番茄钟",
+            size: (520.0, 640.0),
+            min_size: (280.0, 150.0),
+        }),
+        ("calculator", _) => Some(ToolWindowSpec {
+            label: "tool-calculator",
+            title: "计算器",
+            size: (460.0, 620.0),
+            min_size: (360.0, 480.0),
+        }),
+        _ => None,
+    }
+}
+
+/// 当前窗口的位置与尺寸（逻辑像素）；读不到时返回 None，调用方按「不管位置」处理。
+fn window_geometry(
+    win: &tauri::WebviewWindow,
+) -> Option<(tauri::LogicalPosition<f64>, tauri::LogicalSize<f64>)> {
+    let scale = win.scale_factor().ok()?;
+    let pos = win.outer_position().ok()?.to_logical::<f64>(scale);
+    let size = win.outer_size().ok()?.to_logical::<f64>(scale);
+    Some((pos, size))
+}
+
+/// 打开一个工具的独立窗口；已经打开时只唤到前台，绝不重复创建。
+///
+/// 独立窗口走同一个 `index.html?standalone=<tool>`，由 main.jsx 渲染
+/// StandaloneApp。窗口标题 / 尺寸在这里定，前端只传工具 id。
+#[tauri::command]
+fn open_tool_window(
+    app: tauri::AppHandle,
+    tool: String,
+    compact: Option<bool>,
+) -> Result<(), String> {
+    let spec = tool_window_spec(&tool, compact.unwrap_or(false))
+        .ok_or_else(|| "这个工具不支持独立窗口".to_string())?;
+
+    if let Some(win) = app.get_webview_window(spec.label) {
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+
+    let url = tauri::WebviewUrl::App(format!("index.html?standalone={tool}").into());
+    let win = tauri::WebviewWindowBuilder::new(&app, spec.label, url)
+        .title(spec.title)
+        .inner_size(spec.size.0, spec.size.1)
+        .min_inner_size(spec.min_size.0, spec.min_size.1)
+        .resizable(true)
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
+    // 新窗口默认可见，但显式聚焦一次，避免它开在主窗口后面。
+    let _ = win.show();
+    let _ = win.set_focus();
+    Ok(())
+}
+
+/// 在标准 / 迷你尺寸间切换已经打开的独立工具窗（目前只用于番茄钟）。
+///
+/// 窗口**中心钉在原地**：用户把迷你窗拖到角落后再展开，窗口只在自己周围伸缩，
+/// 不会突然跳回屏幕中央。
+#[tauri::command]
+fn resize_tool_window(app: tauri::AppHandle, tool: String, compact: bool) -> Result<(), String> {
+    let spec = tool_window_spec(&tool, compact)
+        .ok_or_else(|| "这个工具不支持独立窗口".to_string())?;
+    let win = app
+        .get_webview_window(spec.label)
+        .ok_or_else(|| "独立窗口还没打开".to_string())?;
+    let before = window_geometry(&win);
+    win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+        spec.size.0, spec.size.1,
+    )))
+    .map_err(|e| e.to_string())?;
+    if let Some((pos, size)) = before {
+        let x = pos.x + (size.width - spec.size.0) / 2.0;
+        let y = pos.y + (size.height - spec.size.1) / 2.0;
+        let _ = win.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(x, y)));
+    }
+    let _ = win.set_focus();
+    Ok(())
+}
+
 /// 建托盘图标。**只在 `setup` 里调用一次**。
 ///
 /// 关于「不要出现多个图标 / 闪烁」：通知区的重复图标来自重复创建托盘，闪烁则来自对
@@ -220,6 +322,12 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        // 开机启动：设置页「启动」开关读写它。macOS 走 LaunchAgent（不申请自动化权限），
+        // Windows 落 HKCU Run 注册表，Linux 落 ~/.config/autostart。
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(Workspace::default())
         .manage(ShellState::default())
         .invoke_handler(tauri::generate_handler![
@@ -244,6 +352,8 @@ pub fn run() {
             app_quit,
             app_hide_to_tray,
             app_set_always_on_top,
+            open_tool_window,
+            resize_tool_window,
         ])
         .setup(move |app| {
             if headless_reminder {
@@ -272,6 +382,10 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                // 独立工具窗点 X 就是关掉它自己，不参与主窗口的「关窗到托盘」握手。
+                if window.label() != "main" {
+                    return;
+                }
                 let app = window.app_handle().clone();
                 if app.state::<ShellState>().quitting.load(Ordering::SeqCst) {
                     return; // 真正退出，放行关闭

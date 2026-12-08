@@ -75,7 +75,9 @@ export function serializeNotes(notes, existing) {
   // 只保留 id 合法、正文非空的条目 —— 空正文等于"这条备注删掉了"，
   // 留一个空节会让文件越用越长，也让「有没有备注」的判断失真。
   const live = entries.filter(([id, body]) => isValidStableId(id) && String(body || '').trim());
-  if (live.length === 0) return '';
+  // 删空最后一条备注时只收走「节」，**不动用户写的说明头**（R-07）。
+  // 文件里本来就没有页头（existing 为空）时仍返回空串，不凭空造一个只有说明的文件。
+  if (live.length === 0) return headerOf(existing) || '';
   // 说明头：用现有文件里第一条备注之前的原文；没有就用默认的那段。
   const header = headerOf(existing) || DEFAULT_HEADER;
   const chunks = live.map(
