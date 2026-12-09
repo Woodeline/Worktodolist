@@ -189,3 +189,36 @@ describe('侧栏形态接线（2026-12-09）', () => {
     expect(src).toContain('{!sidebarRail && (');
   });
 });
+
+// 2026-12-09：rail 自定义 —— 活动栏按偏好隐藏按钮，末尾一枚永不隐藏的「⋯」。
+describe('活动栏：rail 自定义', () => {
+  const railHtml = (props = {}) => rail({ onOpenTools: noop, onOpenCustomize: noop, ...props });
+
+  it('默认全显示：应用菜单 / 设置 / 工具 / 置顶 / 主题都在', () => {
+    const html = railHtml();
+    expect(html).toContain('>应用菜单</span>');
+    expect(html).toContain('aria-label="设置"');
+    expect(html).toContain('aria-label="工具"');
+    expect(html).toContain('>窗口置顶</span>');
+    expect(html).toContain('aria-label="主题：');
+  });
+
+  it('被隐藏的按钮整枚不渲染（不是变淡）', () => {
+    const html = railHtml({ hiddenItems: ['tools', 'theme'] });
+    expect(html).not.toContain('aria-label="工具"');
+    expect(html).not.toContain('aria-label="主题：');
+    expect(html).toContain('aria-label="设置"');
+  });
+
+  it('「⋯」入口永不可隐藏（它是找回被藏按钮的唯一入口）', () => {
+    const html = railHtml({
+      hiddenItems: ['appmenu', 'settings', 'tools', 'pintop', 'theme'],
+    });
+    expect(html).toContain('class="tab rail-more"');
+    expect(html).toContain('aria-label="自定义侧栏按钮"');
+  });
+
+  it('没接自定义入口时不渲染「⋯」（静态舞台不摆死按钮）', () => {
+    expect(rail()).not.toContain('rail-more');
+  });
+});

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Sidebar from './Sidebar.jsx';
+import { ContextMenuProvider } from '../hooks/useContextMenu.jsx';
 import { parseFile } from '../lib/todoParser.js';
 import { defaultColorId } from '../lib/listStyle.js';
 
@@ -122,15 +123,17 @@ describe('Sidebar 五入口', () => {
 // 这里用静态标记把形态钉住。
 describe('Sidebar 收起成图标栏', () => {
   const store = makeStore('写周报 +投资\n买网线 @家');
+  // 收起态会渲染「标签」入口，它要用右键菜单通道 —— 套一层 Provider。
+  const rail = (node) => renderToStaticMarkup(<ContextMenuProvider>{node}</ContextMenuProvider>);
 
   it('收起时挂 is-collapsed，且条目只剩图标（没有 nav-label）', () => {
-    const markup = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    const markup = rail(<Sidebar store={store} collapsed />);
     expect(markup).toContain('is-collapsed');
     expect(markup).not.toContain('class="nav-label"');
   });
 
   it('收起时每个入口都有悬停提示与读屏标签', () => {
-    const markup = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    const markup = rail(<Sidebar store={store} collapsed />);
     for (const label of ['今日', '即将到期', '全部', '日历', '日志']) {
       expect(markup).toContain(`aria-label="${label}"`);
       expect(markup).toContain(`class="tip">${label}<`);
@@ -138,36 +141,36 @@ describe('Sidebar 收起成图标栏', () => {
   });
 
   it('收起时计数退场（40px 里塞不下）', () => {
-    const markup = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    const markup = rail(<Sidebar store={store} collapsed />);
     expect(markup).not.toContain('class="count"');
   });
 
   it('收起时分类 / 标签分组整段退场，展开后原样回来', () => {
-    const collapsed = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    const collapsed = rail(<Sidebar store={store} collapsed />);
     expect(collapsed).not.toContain('sidebar-tree');
     expect(collapsed).not.toContain('>投资<');
-    const expanded = renderToStaticMarkup(<Sidebar store={store} />);
+    const expanded = rail(<Sidebar store={store} />);
     expect(expanded).toContain('sidebar-tree');
     expect(expanded).toContain('>投资<');
   });
 
   it('接了 onExpand 才渲染展开钮，且它本身可键盘到达', () => {
-    const withBtn = renderToStaticMarkup(<Sidebar store={store} collapsed onExpand={() => {}} />);
+    const withBtn = rail(<Sidebar store={store} collapsed onExpand={() => {}} />);
     expect(withBtn).toContain('class="sidebar-rail-toggle"');
     expect(withBtn).toContain('aria-label="展开侧栏"');
     expect(withBtn).not.toContain('tabindex="-1"');
-    const without = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    const without = rail(<Sidebar store={store} collapsed />);
     expect(without).not.toContain('sidebar-rail-toggle');
   });
 
   it('收起态仍然报出当前视图（选中态不能因为没有文字就消失）', () => {
-    const markup = renderToStaticMarkup(<Sidebar store={{ ...store, view: 'today' }} collapsed />);
+    const markup = rail(<Sidebar store={{ ...store, view: 'today' }} collapsed />);
     expect(markup).toContain('aria-current="true"');
     expect(markup).toContain('nav-item active');
   });
 
   it('展开态不受影响：标签与计数都还在', () => {
-    const markup = renderToStaticMarkup(<Sidebar store={store} />);
+    const markup = rail(<Sidebar store={store} />);
     expect(markup).toContain('class="nav-label"');
     expect(markup).toContain('class="count"');
     expect(markup).not.toContain('is-collapsed');

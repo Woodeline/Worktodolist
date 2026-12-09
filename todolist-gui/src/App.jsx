@@ -33,7 +33,6 @@ import { useRowCollapse } from './hooks/useRowCollapse.js';
 import { buildAppMenuItems } from './lib/appMenu.js';
 import TopBar from './components/TopBar.jsx';
 import Sidebar from './components/Sidebar.jsx';
-import BottomNav from './components/BottomNav.jsx';
 import TaskRow from './components/TaskRow.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 import SortModeButton from './components/SortModeButton.jsx';
@@ -45,6 +44,13 @@ import ToolsPage from './components/tools/ToolsPage.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import SelectionBar from './components/SelectionBar.jsx';
 import ConflictNotice from './components/ConflictNotice.jsx';
+import RailCustomizeMenu from './components/RailCustomizeMenu.jsx';
+import {
+  loadHiddenRailItems,
+  saveHiddenRailItems,
+  toggleHiddenRailItem,
+  isRailItemHidden,
+} from './lib/railItems.js';
 import { buildCommands } from './lib/commandPalette.js';
 import { loadSidebarCollapsed, saveSidebarCollapsed } from './lib/sidebarCollapse.js';
 import { visibleTools } from './components/tools/registry.js';
@@ -525,6 +531,8 @@ export function Tabs({
   store,
   onOpenSettings,
   onOpenTools,
+  onOpenCustomize,
+  hiddenItems = [],
   alwaysOnTop,
   onToggleTop,
   themeMode,
@@ -595,6 +603,7 @@ export function Tabs({
 
       {store && (
         <>
+          {!isRailItemHidden(hiddenItems, 'appmenu') && (
           <button
             type="button"
             className="tab"
@@ -605,6 +614,8 @@ export function Tabs({
             <Icon name="menu" size={16} />
             <span className="tip">应用菜单</span>
           </button>
+          )}
+          {!isRailItemHidden(hiddenItems, 'settings') && (
           <button
             type="button"
             className="tab"
@@ -615,8 +626,9 @@ export function Tabs({
             <Icon name="settings" size={16} />
             <span className="tip">设置</span>
           </button>
+          )}
           {/* 工具：主导航只留待办主视图后，它是活动栏里唯一的工具入口（Ctrl+2）。 */}
-          {onOpenTools && (
+          {onOpenTools && !isRailItemHidden(hiddenItems, 'tools') && (
             <button
               type="button"
               className="tab rail-tools"
@@ -633,7 +645,7 @@ export function Tabs({
 
       <span className="spacer" />
 
-      {onToggleTop && (
+      {onToggleTop && !isRailItemHidden(hiddenItems, 'pintop') && (
         <button
           type="button"
           className={'tab' + (alwaysOnTop ? ' is-pinned' : '')}
@@ -647,7 +659,7 @@ export function Tabs({
           <span className="tip">{alwaysOnTop ? '取消置顶' : '窗口置顶'}</span>
         </button>
       )}
-      {onCycleTheme && (
+      {onCycleTheme && !isRailItemHidden(hiddenItems, 'theme') && (
         <button
           type="button"
           data-mode={themeMode || 'auto'}
@@ -660,6 +672,19 @@ export function Tabs({
               太阳＝深色（点它回浅色）、月亮＝浅色（点它去深色）。 */}
           <Icon name={THEME_ICONS[themeMode || 'auto']} size={16} />
           <span className="tip">{THEME_LABELS[themeMode || 'auto']}</span>
+        </button>
+      )}
+      {/* 自定义 rail：这一枚永不可隐藏 —— 它是找回被藏按钮的唯一入口。 */}
+      {onOpenCustomize && (
+        <button
+          type="button"
+          className="tab rail-more"
+          onClick={onOpenCustomize}
+          aria-haspopup="menu"
+          aria-label="自定义侧栏按钮"
+        >
+          <Icon name="more-horizontal" size={16} />
+          <span className="tip">自定义</span>
         </button>
       )}
     </nav>
@@ -821,6 +846,16 @@ export default function App() {
   // 命令面板（Ctrl/Cmd + K）：视图 / 动作 / 工具 / 任务一处输入。
   // 开关放在 App：面板里的命令要动这里的页签、设置页与日历模式。
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // rail 自定义：哪些按钮暂时藏起来（本机偏好，不写进 todo.txt）。
+  const [hiddenRail, setHiddenRail] = useState(loadHiddenRailItems);
+  const [railMenuOpen, setRailMenuOpen] = useState(false);
+  const toggleRailItem = useCallback((id) => {
+    setHiddenRail((cur) => {
+      const next = toggleHiddenRailItem(cur, id);
+      saveHiddenRailItems(next);
+      return next;
+    });
+  }, []);
   // 工具直达：命令面板点某个工具 → ToolsPage 的 request（seq 让同一个工具再点一次也是新信号）。
   const [toolsRequest, setToolsRequest] = useState(null);
   const toolsSeq = useRef(0);
@@ -1195,6 +1230,8 @@ export default function App() {
         store={store}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenTools={() => goTab('tools')}
+        onOpenCustomize={() => setRailMenuOpen(true)}
+        hiddenItems={hiddenRail}
         alwaysOnTop={alwaysOnTop}
         onToggleTop={toggleAlwaysOnTop}
         themeMode={themeMode}
@@ -1235,6 +1272,9 @@ export default function App() {
                 store={store}
                 collapsed={sidebarRail}
                 onExpand={toggleSidebar}
+                hiddenViews={hiddenRail.filter((id) =>
+                  ['today', 'upcoming', 'all', 'calendar', 'done', 'labels'].includes(id)
+                )}
                 // 日历入口接管显示模式切换（2026-11-15）：侧栏点「日历」= pickMode('calendar')，
                 // 点其余视图回列表布局；与页眉开关、应用菜单读同一份偏好。
                 listMode={preferredMode}
@@ -1307,15 +1347,15 @@ export default function App() {
             保存状态 / 重载 / 切目录搬进设置页「数据」节。 */}
       </div>
 
-      {/* 窄屏底部导航：宽屏 display:none（整条不参与网格，不占高度）。
-          只在列表页出现 —— 工具页与设置页没有"按视图筛任务"这回事。 */}
-      {!settingsOpen && tab === 'list' && (
-        <BottomNav store={store} listMode={preferredMode} onPickListMode={pickMode} />
-      )}
-
       <EditDrawer store={store} />
       <Toast toast={store.toast} onClose={store.dismissToast} />
       <ConflictNotice store={store} />
+      <RailCustomizeMenu
+        open={railMenuOpen}
+        onClose={() => setRailMenuOpen(false)}
+        hidden={hiddenRail}
+        onToggle={toggleRailItem}
+      />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

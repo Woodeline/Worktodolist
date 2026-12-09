@@ -7816,90 +7816,7 @@ mark {
   }
 }
 
-/* ============================================================================
-   10 · 窄屏底部导航（2026-11-15 十一改）
-   ----------------------------------------------------------------------------
-   桌面端的导航就是左栏目录；窄屏把「今日 / 即将到期 / 全部 / 标签」收到窗口底边：
 
-     ┌────────────────────────────────────┐
-     │ 标题行 35 · 页签条 31               │
-     │ 列表（自己滚，滚到底也不碰按钮）      │
-     ├────────────────────────────────────┤
-     │  ◎ 今日   ◎ 即将到期  ◎ 全部 │ 标签  │
-     └────────────────────────────────────┘
-
-   **为什么做成网格里的一行而不是 position: fixed**：
-   fixed 要靠 padding-bottom 把内容"让"出一条，滚动到底时仍会有一截行从条子后面
-   滑过去（用户说的"清单多时与按钮干涉"）。独立成一行之后，列表只在自己的滚动区里
-   走，两者在结构上就不可能重叠 —— 不需要任何补偿内边距。
-
-   宽屏整条 display: none，网格的 auto 行跟着塌成 0，一个像素都不占。
-   ========================================================================== */
-.bottom-nav {
-  display: none;
-  grid-column: 1 / -1;
-  grid-row: 3;
-  min-width: 0;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-}
-
-/* 四个按钮均分整宽，按钮高度就是整条高度（= --chrome-row-h，与横向页签条同档）。
-   触屏上不再单独撑到 44：这条和页签条是一对，一条 31 一条 44 会让窄窗底下
-   出现两条不等高的横带 —— 命中区就是整枚按钮本身（宽度由均分保证）。
-   图标单独居中：这一条只服务"切到哪一屏"，文字标签交给 aria-label。 */
-.bnav-item {
-  position: relative;
-  flex: 1 1 0;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
-}
-
-.bnav-item:hover {
-  color: var(--text);
-  background: var(--surface-3);
-}
-
-/* 选中态：颜色 + 顶上一条 2px 的短横线。条子贴着窗口下沿，
-   标记只能朝内画 —— 朝外那一半会被窗口裁掉。
-   横线宽度固定 24px 居中，不按百分比：按钮越宽，百分比画出的线越长，
-   600px 那档会横成一条盖过图标的深绿杠。 */
-.bnav-item.active {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.bnav-item.active::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 24px;
-  height: 2px;
-  margin-left: -12px;
-  border-radius: 0 0 2px 2px;
-  background: var(--accent);
-}
-
-/* 标签按钮与前面三个视图之间一道竖线（用户稿子上画的那条「｜」）：
-   它把"切视图"与"按标签筛"分成两段，而不是四枚同等权重的按钮。 */
-.bnav-labels::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 1px;
-  background: var(--border);
-}
 
 /* ============================================================================
    10 · 响应式
@@ -8230,11 +8147,6 @@ mark {
     grid-row: 3;
   }
 
-  /* 底部导航：无标题条时第 3 行，有标题条时第 4 行 */
-  .app.has-titlebar .bottom-nav {
-    grid-row: 4;
-  }
-
   .app.is-bare {
     grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
   }
@@ -8279,23 +8191,10 @@ mark {
     border-radius: 2px 2px 0 0;
   }
 
-  /* 窄屏不再有可折叠的侧栏目录（导航搬到底部条），页眉那枚面板开关跟着退场 ——
+  /* 窄屏侧栏强制收成图标栏（展开会把主区挤到读不了），页眉那枚面板开关跟着退场 ——
      留着一个"点了没变化"的按钮，比没有更让人怀疑界面坏了。 */
   .panel-toggle {
     display: none;
-  }
-
-  /* 底部导航（结构见 §10 开头那一段）：
-     窄屏才出现，四个按钮均分整宽，按钮高度 = 整条高度。 */
-  .bottom-nav {
-    display: flex;
-    align-items: stretch;
-    height: var(--bottomnav-h);
-  }
-
-  .bnav-item .icon {
-    width: 18px;
-    height: 18px;
   }
 
   /* 触屏/窄屏没有"悬停"这回事，提示签只会挡住图标 */
@@ -9187,4 +9086,111 @@ mark {
        与应用菜单 / 设置同族（.tab），不套底色块；只补一点上间距，把三枚入口分成两组读。 --- */
 .rail-tools {
   margin-top: var(--sp-1);
+}
+
+/* ============================================================================
+   rail 自定义菜单（点活动栏底部的「⋯」）
+   ----------------------------------------------------------------------------
+   一块贴 rail 右侧浮出的清单：图标 + 名称 + 右侧图钉（实心 = 钉在 rail 上）。
+   与 .ctx-menu 同一族（surface + border-strong + sh-3），但行高更松 ——
+   它是「设置」不是「动作」，要能连着点好几行。
+   ========================================================================== */
+.rail-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+}
+
+.rail-menu {
+  position: fixed;
+  left: calc(var(--rail-w) + var(--sp-2));
+  bottom: var(--sp-4);
+  width: min(248px, calc(100vw - var(--rail-w) - var(--sp-4)));
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: var(--sp-2);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-3);
+  outline: none;
+}
+
+.rail-menu-group + .rail-menu-group {
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--row-line);
+}
+
+.rail-menu-group-name {
+  padding: 0 var(--sp-2) var(--sp-1);
+  color: var(--muted);
+  font-family: var(--font-mono-cjk);
+  font-size: var(--fs-3xs);
+}
+
+.rail-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: var(--h-control);
+  padding: 0 var(--sp-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-nav);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.rail-menu-item.is-active {
+  background: var(--sel);
+}
+
+.rail-menu-item.is-off {
+  color: var(--muted);
+}
+
+.rail-menu-icon {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.rail-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rail-menu-pin {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+.rail-menu-item:not(.is-off) .rail-menu-pin {
+  color: var(--accent);
+}
+
+/* 活动栏底部的「⋯」：永不可隐藏（它是找回被藏按钮的唯一入口） */
+.rail-more {
+  margin-top: var(--sp-1);
+}
+
+/* --- 图标栏在触屏上撑到 44 见方（与竖轨的 .tab 同一口径）。
+       底部导航撤掉后，窄屏触屏的视图入口只剩这一条，命中区不能再是 36。 --- */
+@media (pointer: coarse) {
+  .sidebar.is-collapsed {
+    width: 48px;
+  }
+
+  .sidebar.is-collapsed .nav-item,
+  .sidebar.is-collapsed .sidebar-rail-toggle {
+    inline-size: 44px;
+    block-size: 44px;
+  }
 }

@@ -3,6 +3,8 @@ import dayjs from 'dayjs';
 import { sidebarStats, tasksForView } from '../lib/sortFilter';
 import { colorHex, resolveColorId, useListStyle } from '../lib/listStyle.js';
 import { useGroupLabels } from '../lib/sidebarGroups.js';
+import { buildLabelMenu, isLabelView } from '../lib/labelMenu.jsx';
+import { useContextMenu } from '../hooks/useContextMenu.jsx';
 import Icon from './Icon.jsx';
 
 // 可展开的分组（分类 / 标签）。
@@ -64,12 +66,39 @@ function SidebarGroup({ prefix, label, items, view, onSelect, dotFor }) {
   );
 }
 
+// 收起态侧栏上的「标签」入口：点开按分类 / 标签筛的菜单。
+// 单独拆成组件是因为它要用右键菜单通道（useContextMenu 要求在 Provider 内）——
+// 展开态的侧栏不渲染它，于是展开态的渲染不必套 Provider（静态舞台与单测都省一层）。
+function LabelsEntry({ stats, view, dotFor, pickView, active }) {
+  const { openAt } = useContextMenu();
+  const openLabels = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    // 菜单贴在图标栏右侧（与 .tip 同一侧），不是往上弹。
+    openAt(r.right + 4, r.top, buildLabelMenu(stats, view, dotFor, pickView));
+  };
+  return (
+    <button
+      type="button"
+      className={'nav-item' + (active ? ' active' : '')}
+      onClick={openLabels}
+      aria-haspopup="menu"
+      aria-current={active ? 'true' : undefined}
+      aria-label="标签"
+    >
+      <Icon name="tag" size={16} className="nav-icon" />
+      <span className="tip">标签</span>
+    </button>
+  );
+}
+
 export default function Sidebar({
   store,
   collapsed = false,
   listMode = 'list',
   onPickListMode,
   onExpand = null,
+  // rail 自定义里被取消图钉的视图入口（today / upcoming / all / calendar / done / labels）
+  hiddenViews = [],
 }) {
   const today = dayjs().format('YYYY-MM-DD');
 
@@ -125,7 +154,13 @@ export default function Sidebar({
   // 收起成图标栏时（2026-12-09）：只留图标，标签改成悬停浮出的 .tip（与活动栏同一枚
   // 小黑签），计数与文字一起退场 —— 40px 里塞不下它们。读屏靠 aria-label，
   // 选中态靠 .active 的底色 + 强调色图标，不另造第二套记号。
-  const item = (view, label, icon, count) => (
+  const isHiddenView = (id) => hiddenViews.includes(id);
+  // 标签入口只在收起态出现（展开态侧栏里它就是「分类 / 标签」两组本身）。
+  // 窄屏底部导航已撤（与图标栏重复），这里是按分类 / 标签筛的唯一入口。
+  const onLabelView = isLabelView(store.view);
+
+  const item = (view, label, icon, count) =>
+    isHiddenView(view) ? null : (
     <button
       className={'nav-item' + (!isCalMode && store.view === view ? ' active' : '')}
       onClick={() => pickView(view)}
@@ -148,6 +183,7 @@ export default function Sidebar({
         {item('today', '今日', 'check-circle', todayCount)}
         {item('upcoming', '即将到期', 'calendar-clock', upcomingCount)}
         {item('all', '全部', 'grid', allCount)}
+        {!isHiddenView('calendar') && (
         <button
           type="button"
           className={'nav-item' + (isCalMode ? ' active' : '')}
@@ -158,7 +194,17 @@ export default function Sidebar({
           <Icon name="calendar" size={16} className="nav-icon" />
           {collapsed ? <span className="tip">日历</span> : <span className="nav-label">日历</span>}
         </button>
+        )}
         {item('done', '日志', 'history', doneCount)}
+        {collapsed && !isHiddenView('labels') && (
+          <LabelsEntry
+            stats={stats}
+            view={store.view}
+            dotFor={dotFor}
+            pickView={pickView}
+            active={onLabelView}
+          />
+        )}
       </div>
       {/* 分类 / 标签是文字列表：收起成图标栏时整段退场（40px 里没有它们的位置），
           展开后原样回来。窄窗另有底部导航的「标签」菜单兜底。 */}
