@@ -151,12 +151,17 @@ describe('版式契约（源码 / 样式）', () => {
     expect(css).toContain('.app.has-titlebar .bottom-nav');
   });
 
-  it('窄屏不显示侧栏开关，侧栏本身也退场', () => {
+  it('窄屏不显示侧栏开关；侧栏收成图标栏而不是整条退场', () => {
     const narrow = css.slice(css.indexOf('@media (max-width: 768px)'));
     expect(narrow.slice(0, narrow.indexOf('@media (pointer: coarse)'))).toContain(
       '.panel-toggle {\n    display: none;'
     );
-    expect(narrow).toContain('.sidebar {\n    display: none;');
+    // 2026-12-09：侧栏不再 display:none —— 它收成左侧 40px 图标栏，视图入口留在屏上。
+    expect(narrow).toContain('.sidebar {\n    width: var(--rail-w);');
+    expect(narrow).not.toContain('.sidebar {\n    display: none;');
+    // 文字、计数、分组与展开钮在窄屏一并退场（展开会把主区挤没）
+    expect(narrow).toContain('.sidebar .nav-label,');
+    expect(narrow).toContain('.sidebar .sidebar-rail-toggle {');
   });
 
   it('外壳行高：标题行 / 页签条取 --chrome-row-h(31)，底栏取 1.2 倍（+20%）', () => {

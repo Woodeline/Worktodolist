@@ -286,7 +286,9 @@ describe('外观主题：侧栏三档同形（2026-11-18 二改）', () => {
   });
 
   it('导航行与分组行读同一枚 --r-nav，皮肤换圆角不会把侧栏带成另一种形状', () => {
-    const ruleOf = (sel) => css.split(`${sel} {`)[1].split('}')[0];
+    // 锚在行首：`.sidebar.is-collapsed .nav-item {`（图标栏）里也有 `.nav-item {` 子串，
+    // 不锚行首会截到收起态那条规则上，基线规则反而没被检查到。
+    const ruleOf = (sel) => css.split(new RegExp(`^\\${sel} \\{`, 'm'))[1].split('}')[0];
     expect(ruleOf('.nav-item')).toContain('border-radius: var(--r-nav)');
     expect(ruleOf('.sidebar-group-toggle')).toContain('border-radius: var(--r-nav)');
   });

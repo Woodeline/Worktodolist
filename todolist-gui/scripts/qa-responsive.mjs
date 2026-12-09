@@ -78,6 +78,9 @@ const PROBES = {
   row: '.task-row',
   checkbox: '.task-row .checkbox',
   navitem: '.nav-item',
+  // 2026-12-09：侧栏收起成图标栏后，文字与计数必须整段退场 —— 探针用来证伪
+  navLabel: '.sidebar .nav-label',
+  navCount: '.sidebar .count',
   editwin: '.edit-window',
   // 工具集（第三个页签）：目录态卡片墙 + 工作态工具区。
   // 2026-10-17 卡片式改版：左栏清单（.tools-nav/.tools-list/.tools-item）已删除，
@@ -529,16 +532,24 @@ function assertions(c, m) {
   }
 
   if (isList && (c.tier === 'narrow' || c.tier === 'small')) {
-    ok('布局转纵向 column', g('layout')?.dir === 'column', `layout.dir=${g('layout')?.dir}`);
+    // 2026-12-09：侧栏收成图标栏后布局保持横向（纵向是「侧栏整条退场」时代的产物）
+    ok('布局保持横向 row（侧栏 = 图标栏）', g('layout')?.dir === 'row', `layout.dir=${g('layout')?.dir}`);
     // 2026-11-15 十一改：窄屏导航搬到底部条，页眉那枚侧栏开关退场（留着也点不出变化）
     ok('窄屏不显示侧栏开关', g('panelToggle') == null || g('panelToggle').disp === 'none', JSON.stringify(g('panelToggle')));
-    // 侧栏也不再翻成横向过滤条：整条 display:none，宽度归零
-    ok('窄屏不显示侧栏', g('sidebar') == null || g('sidebar').disp === 'none', JSON.stringify(g('sidebar')));
-    ok('侧栏不占高度', (g('sidebar')?.h ?? 0) === 0, `h=${g('sidebar')?.h}`);
+    // 2026-12-09：窄窗自动收起成图标栏（不再是整条 display:none）——
+    // 视图入口必须留在屏上，底部导航只有图标 + 标签菜单，认不出「日志 / 日历」。
+    ok('窄屏侧栏收成图标栏（宽 = --rail-w 40）',
+      g('sidebar') != null && g('sidebar').disp !== 'none' && Math.round(g('sidebar')?.w ?? 0) === 40,
+      JSON.stringify(g('sidebar')));
+    ok('窄屏侧栏文字与计数退场',
+      g('navLabel') == null && g('navCount') == null,
+      JSON.stringify({ label: g('navLabel'), count: g('navCount') }));
     ok('页签条行高 = --chrome-row-h(31)', (g('tabs')?.h ?? 999) <= 34, `h=${g('tabs')?.h} var=${m.railRowVar}`);
     ok('活动栏转横向（占满宽度）', (g('tabs')?.w ?? 0) > m.docW * 0.9, JSON.stringify(g('tabs')));
     ok('上下文条仍是单行', (g('topbar')?.h ?? 0) >= 30 && (g('topbar')?.h ?? 0) <= 48, `h=${g('topbar')?.h}`);
-    ok('rail 占满内容宽', (g('rail')?.w ?? 0) > m.docW * 0.9, `w=${g('rail')?.w} docW=${m.docW}`);
+    // 图标栏占 40px：主区仍应吃掉其余全部宽度（不再用 0.9 的比例卡死，
+    // 360 / 390 宽时 40px 已经超过 10%）
+    ok('rail 占满除图标栏外的宽度', (g('rail')?.w ?? 0) > m.docW - 60, `w=${g('rail')?.w} docW=${m.docW}`);
     ok('任务行未溢出', (g('row')?.w ?? 0) <= m.docW, `w=${g('row')?.w}`);
 
     // --- 底部导航（2026-11-15）---
