@@ -25,6 +25,15 @@
 - 前端 `hooks/useQuickCapture.js` 收到事件后切回列表并聚焦快速添加（按帧重试到输入框挂上）；落盘仍走 `QuickAdd → store.addTask`，不新增写入路径。
 - 最小权限：不给前端 global-shortcut 权限（该插件 default 权限集为空，`capabilities` 未新增条目）；`--reminder` 无界面实例不注册热键。
 
+### 侧栏图标栏（2026-12-09）
+
+- 收起态从「整条藏起来」改成左侧 40px 图标栏：五个视图入口只留图标，标签改成悬停浮出的 `.tip`（与活动栏同一枚小黑签），计数与分类 / 标签分组整段退场；展开后原样回来。
+- 选中态沿用 `.nav-item.active` 的底色，收起时图标再染 `--accent`，不另造第二套记号；读屏靠 `aria-label`，悬停靠 `.tip`（窄屏无悬停，`.tip` 在 768 块里 `display: none`）。
+- 图标栏末尾加一枚展开钮（`.sidebar-rail-toggle`，Tab 可达），一键回到完整文字侧栏；页眉开关与 Ctrl+B 走同一个 `toggleSidebar`，Ctrl+1 / Ctrl+2 不变。
+- 形态落本机偏好（`lib/sidebarCollapse.js`，键 `worktodolist.sidebar-collapsed`，**默认收起**），不写进 todo.txt。
+- 窄窗（≤768）自动收起：新增 `hooks/useNarrowWindow.js`（与 CSS 同一条断点），窄窗里开关与 Ctrl+B 不改变形态；窄屏 CSS 同步收成图标栏，`.layout` 保持横向（纵向是「侧栏整条退场」时代的产物）。
+- `qa-responsive` 的窄屏断言同步（宽 = `--rail-w`、文字计数退场、布局 row、主区宽度改为「除图标栏外」）；浏览器门禁本机未实跑。
+
 ### 非模态反馈
 
 - 外部修改冲突由阻塞弹窗改为右下角提示条（`components/ConflictNotice.jsx`，`role=alert`、不抢焦点、不自动消失），两个决定与各自的 store 解决函数不变；垫在 toast 之上。
