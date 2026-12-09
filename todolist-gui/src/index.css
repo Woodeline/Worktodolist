@@ -1593,14 +1593,71 @@ code {
   transition: opacity var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
 }
 
-/* 折叠：宽度归零而不是 display:none —— 过渡才有"收起来"的观感，
-   而 display 变动会打断过渡。内边距同时归零，否则宽度 0 仍留着 8px 撑开。 */
+/* 收起 = 图标栏（2026-12-09）：宽度收到 --rail-w，只留五个视图图标 + 一枚展开钮。
+   分组（分类 / 标签）是文字列表，收起时整段退场 —— 展开后原样回来。
+   overflow 必须放成 visible：悬停浮出的 .tip 要越过右缘盖在主区上，
+   overflow-x: hidden 会把它裁掉（这是上一版「藏起来」时不需要、现在必须改的一处）。 */
 .sidebar.is-collapsed {
-  width: 0;
-  padding-inline: 0;
-  opacity: 0;
-  border-right-color: transparent;
-  overflow: hidden;
+  width: var(--rail-w);
+  padding: var(--sp-2) 0;
+  align-items: center;
+  overflow: visible;
+  transition: width var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out);
+}
+
+/* 图标栏里的条目与活动栏的 .tab 同刻：--ctl-h 见方、居中、无文字。
+   position: relative 是 .tip 的定位基准（.tip 用 left: calc(--ctl-h + 6px) 浮到右侧）。 */
+.sidebar.is-collapsed .sidebar-group {
+  align-items: center;
+  width: 100%;
+  margin-bottom: var(--sp-2);
+}
+
+.sidebar.is-collapsed .nav-item {
+  position: relative;
+  justify-content: center;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  padding: 0;
+}
+
+/* 选中态在图标栏里靠「底色 + 强调色图标」两件事，不加左缘条 ——
+   与展开态同一套记号（.nav-item.active），只是这里没有文字可读。 */
+.sidebar.is-collapsed .nav-item.active .nav-icon {
+  color: var(--accent);
+}
+
+.sidebar.is-collapsed .nav-item:hover .tip,
+.sidebar.is-collapsed .sidebar-rail-toggle:hover .tip {
+  opacity: 1;
+}
+
+/* 一键展开：贴在图标栏末尾（margin-top: auto 把它推到底），
+   命中区与视图条目同刻，键盘可 Tab 到。 */
+.sidebar-rail-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  margin-top: auto;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-nav);
+  color: var(--muted);
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.sidebar-rail-toggle:hover {
+  background: var(--sel);
+  color: var(--text-2);
+}
+
+.sidebar-rail-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
 }
 
 /* 任务侧栏宽度拖拽边界：5px 命中区压在侧栏右缘。
@@ -8273,16 +8330,41 @@ mark {
     padding: 0 6px;
   }
 
-  /* 侧栏在窄屏直接退场（2026-11-15 十一改）。
-     旧版把它翻成一条横向滚动的过滤条，结果是一排 13px 的条目横在列表上方：
-     既占掉一行高度，又和底部导航重复。现在「今日 / 即将到期 / 全部 / 标签」
-     归底部导航，分类与项目归「标签」的上弹菜单 —— 侧栏没有第三条去路。 */
+  /* 窄窗：布局保持横向（2026-12-09）。
+     2026-11-15 十一改曾让侧栏整条退场、把布局翻成纵向 —— 那是因为当时侧栏没有
+     「收成图标栏」这条路：翻成横向过滤条会与底部导航重复。现在侧栏收成左侧 40px
+     图标栏，视图入口留在屏上，底部导航照旧负责「今日 / 即将到期 / 全部 / 标签」。 */
   .layout {
-    flex-direction: column;
+    flex-direction: row;
   }
 
+  /* 窄窗自动收起成图标栏（2026-12-09）：不再是整条 display:none ——
+     视图入口必须留在屏上（底部导航只有图标 + 标签菜单，认不出「日志 / 日历」）。
+     App 侧由 useNarrowWindow 强制收起，这里是 CSS 兜底，静态舞台与产品同形。 */
   .sidebar {
+    width: var(--rail-w);
+    padding: var(--sp-2) 0;
+    align-items: center;
+    overflow: visible;
+  }
+
+  .sidebar .nav-item {
+    position: relative;
+    justify-content: center;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    padding: 0;
+  }
+
+  .sidebar .nav-label,
+  .sidebar .count,
+  .sidebar .sidebar-tree,
+  .sidebar .sidebar-rail-toggle {
     display: none;
+  }
+
+  .sidebar .nav-item.active .nav-icon {
+    color: var(--accent);
   }
 
   .sidebar-resize {

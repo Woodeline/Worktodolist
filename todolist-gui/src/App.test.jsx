@@ -156,3 +156,36 @@ describe('活动栏：工具收纳', () => {
     expect(rail()).not.toContain('rail-tools');
   });
 });
+
+// 2026-12-09：侧栏形态接线（图标栏 / 文字侧栏 / 窄窗自动收起）。
+// 项目无 jsdom，App 整体渲染不起来，这里守源码边界 —— 形态判断错一行，
+// 界面不会报错，只会「记住了但没记住」或「窄窗里展开把主区挤没」。
+describe('侧栏形态接线（2026-12-09）', () => {
+  const src = readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), 'App.jsx'), 'utf8'
+  );
+
+  it('初始形态读本机偏好，切换时落盘', () => {
+    expect(src).toContain('useState(loadSidebarCollapsed)');
+    expect(src).toContain('saveSidebarCollapsed(next)');
+  });
+
+  it('窄窗强制收起：有效形态 = 窄窗 || 偏好', () => {
+    expect(src).toContain('const sidebarRail = narrowWindow || sidebarCollapsed;');
+    expect(src).toContain('useNarrowWindow()');
+  });
+
+  it('窄窗里开关与 Ctrl+B 不改变形态', () => {
+    const toggle = src.slice(src.indexOf('const toggleSidebar'), src.indexOf('// 页签切换过渡'));
+    expect(toggle).toContain('if (narrowWindow) return;');
+    expect(src).toContain('toggleSidebar();');
+  });
+
+  it('页眉开关 / Sidebar / 拖拽边界读的是同一份有效形态', () => {
+    expect(src).toContain('sidebarCollapsed={sidebarRail}');
+    expect(src).toContain('onToggleSidebar={toggleSidebar}');
+    expect(src).toContain('collapsed={sidebarRail}');
+    expect(src).toContain('onExpand={toggleSidebar}');
+    expect(src).toContain('{!sidebarRail && (');
+  });
+});

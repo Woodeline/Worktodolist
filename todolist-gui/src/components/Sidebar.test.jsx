@@ -116,3 +116,60 @@ describe('Sidebar 五入口', () => {
     expect((markup.match(/aria-current="true"/g) || []).length).toBe(1);
   });
 });
+
+// 2026-12-09：收起 = 图标栏（默认形态），展开 = 完整文字侧栏。
+// 纯函数单测拦不住「收起时标签还在 / 分组没退场 / 展开钮没渲染」这类静默失手，
+// 这里用静态标记把形态钉住。
+describe('Sidebar 收起成图标栏', () => {
+  const store = makeStore('写周报 +投资\n买网线 @家');
+
+  it('收起时挂 is-collapsed，且条目只剩图标（没有 nav-label）', () => {
+    const markup = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    expect(markup).toContain('is-collapsed');
+    expect(markup).not.toContain('class="nav-label"');
+  });
+
+  it('收起时每个入口都有悬停提示与读屏标签', () => {
+    const markup = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    for (const label of ['今日', '即将到期', '全部', '日历', '日志']) {
+      expect(markup).toContain(`aria-label="${label}"`);
+      expect(markup).toContain(`class="tip">${label}<`);
+    }
+  });
+
+  it('收起时计数退场（40px 里塞不下）', () => {
+    const markup = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    expect(markup).not.toContain('class="count"');
+  });
+
+  it('收起时分类 / 标签分组整段退场，展开后原样回来', () => {
+    const collapsed = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    expect(collapsed).not.toContain('sidebar-tree');
+    expect(collapsed).not.toContain('>投资<');
+    const expanded = renderToStaticMarkup(<Sidebar store={store} />);
+    expect(expanded).toContain('sidebar-tree');
+    expect(expanded).toContain('>投资<');
+  });
+
+  it('接了 onExpand 才渲染展开钮，且它本身可键盘到达', () => {
+    const withBtn = renderToStaticMarkup(<Sidebar store={store} collapsed onExpand={() => {}} />);
+    expect(withBtn).toContain('class="sidebar-rail-toggle"');
+    expect(withBtn).toContain('aria-label="展开侧栏"');
+    expect(withBtn).not.toContain('tabindex="-1"');
+    const without = renderToStaticMarkup(<Sidebar store={store} collapsed />);
+    expect(without).not.toContain('sidebar-rail-toggle');
+  });
+
+  it('收起态仍然报出当前视图（选中态不能因为没有文字就消失）', () => {
+    const markup = renderToStaticMarkup(<Sidebar store={{ ...store, view: 'today' }} collapsed />);
+    expect(markup).toContain('aria-current="true"');
+    expect(markup).toContain('nav-item active');
+  });
+
+  it('展开态不受影响：标签与计数都还在', () => {
+    const markup = renderToStaticMarkup(<Sidebar store={store} />);
+    expect(markup).toContain('class="nav-label"');
+    expect(markup).toContain('class="count"');
+    expect(markup).not.toContain('is-collapsed');
+  });
+});

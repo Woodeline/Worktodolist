@@ -21,6 +21,7 @@ import useDebounce from './hooks/useDebounce';
 import useHotkeys from './hooks/useHotkeys';
 import useSelection from './hooks/useSelection.js';
 import useQuickCapture from './hooks/useQuickCapture.js';
+import useNarrowWindow from './hooks/useNarrowWindow.js';
 import { useContextMenu } from './hooks/useContextMenu.jsx';
 import { displayOrder, sidebarStats, todayGroups, viewTasks } from './lib/sortFilter';
 import { monthKey, projectionForMonth, shiftDate } from './lib/calendar.js';
@@ -45,6 +46,7 @@ import CommandPalette from './components/CommandPalette.jsx';
 import SelectionBar from './components/SelectionBar.jsx';
 import ConflictNotice from './components/ConflictNotice.jsx';
 import { buildCommands } from './lib/commandPalette.js';
+import { loadSidebarCollapsed, saveSidebarCollapsed } from './lib/sidebarCollapse.js';
 import { visibleTools } from './components/tools/registry.js';
 import Icon from './components/Icon.jsx';
 import { WindowControls, WindowResizeHandles } from './components/WindowChrome.jsx';
@@ -718,7 +720,19 @@ export default function App() {
   const query = useDebounce(store.search, 150);
   const [tab, setTab] = useState('list');
   // 侧栏折叠只是"看不看目录"，不影响任何数据 —— 因此不进 store，也不落盘。
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(loadSidebarCollapsed);
+  // 窄窗（≤768）自动收起成图标栏：这时展开会把主区挤到读不了，所以强制收起，
+  // 开关与 Ctrl+B 在窄窗里不改变形态（窄屏页眉那枚开关本来也已退场）。
+  const narrowWindow = useNarrowWindow();
+  const sidebarRail = narrowWindow || sidebarCollapsed;
+  const toggleSidebar = useCallback(() => {
+    if (narrowWindow) return;
+    setSidebarCollapsed((v) => {
+      const next = !v;
+      saveSidebarCollapsed(next);
+      return next;
+    });
+  }, [narrowWindow]);
   // 任务侧栏宽度：本机偏好，只在宽边可拖（折叠 / 窄屏时边界不渲染）。
   // 没拖过时不写内联 --sidebar-w，让 CSS 的 176 / 中等屏 156 继续生效。
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
@@ -1104,7 +1118,7 @@ export default function App() {
         }
         if (e.key.toLowerCase() === 'b') {
           e.preventDefault();
-          setSidebarCollapsed((v) => !v);
+          toggleSidebar();
           return;
         }
         // Ctrl+1 = 列表；Ctrl+2 = 工具（工具不再是页签，但快捷键肌肉记忆保留）。
@@ -1154,8 +1168,8 @@ export default function App() {
       store={store}
       tab={tab}
       settingsOpen={settingsOpen}
-      sidebarCollapsed={sidebarCollapsed}
-      onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+      sidebarCollapsed={sidebarRail}
+      onToggleSidebar={toggleSidebar}
       chrome={customTitlebar}
       searchOpen={searchOpen}
       onOpenSearch={openSearch}
@@ -1219,13 +1233,14 @@ export default function App() {
             <>
               <Sidebar
                 store={store}
-                collapsed={sidebarCollapsed}
+                collapsed={sidebarRail}
+                onExpand={toggleSidebar}
                 // 日历入口接管显示模式切换（2026-11-15）：侧栏点「日历」= pickMode('calendar')，
                 // 点其余视图回列表布局；与页眉开关、应用菜单读同一份偏好。
                 listMode={preferredMode}
                 onPickListMode={pickMode}
               />
-              {!sidebarCollapsed && (
+              {!sidebarRail && (
                 <SidebarResizeHandle
                   width={sidebarWidthCustom ? sidebarWidth : null}
                   onPreview={previewSidebarWidth}

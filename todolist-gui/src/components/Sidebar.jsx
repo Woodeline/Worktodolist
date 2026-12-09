@@ -64,7 +64,13 @@ function SidebarGroup({ prefix, label, items, view, onSelect, dotFor }) {
   );
 }
 
-export default function Sidebar({ store, collapsed = false, listMode = 'list', onPickListMode }) {
+export default function Sidebar({
+  store,
+  collapsed = false,
+  listMode = 'list',
+  onPickListMode,
+  onExpand = null,
+}) {
   const today = dayjs().format('YYYY-MM-DD');
 
   const stats = useMemo(() => sidebarStats(store.todoEntries), [store.todoEntries]);
@@ -115,15 +121,24 @@ export default function Sidebar({ store, collapsed = false, listMode = 'list', o
   // 它是这五条目在"一眼扫过"时的唯一可用线索 —— 中文标签宽窄相近，
   // 光靠文字很难快速分流。图标略小于文字（文字 13px）：锚点要显眼，
   // 但不能压过标签本身。
+  //
+  // 收起成图标栏时（2026-12-09）：只留图标，标签改成悬停浮出的 .tip（与活动栏同一枚
+  // 小黑签），计数与文字一起退场 —— 40px 里塞不下它们。读屏靠 aria-label，
+  // 选中态靠 .active 的底色 + 强调色图标，不另造第二套记号。
   const item = (view, label, icon, count) => (
     <button
       className={'nav-item' + (!isCalMode && store.view === view ? ' active' : '')}
       onClick={() => pickView(view)}
       aria-current={!isCalMode && store.view === view ? 'true' : undefined}
+      aria-label={collapsed ? label : undefined}
     >
       <Icon name={icon} size={16} className="nav-icon" />
-      <span className="nav-label">{label}</span>
-      {count != null && <span className="count">{count}</span>}
+      {collapsed ? (
+        <span className="tip">{label}</span>
+      ) : (
+        <span className="nav-label">{label}</span>
+      )}
+      {!collapsed && count != null && <span className="count">{count}</span>}
     </button>
   );
 
@@ -138,13 +153,16 @@ export default function Sidebar({ store, collapsed = false, listMode = 'list', o
           className={'nav-item' + (isCalMode ? ' active' : '')}
           onClick={pickCalendar}
           aria-current={isCalMode ? 'true' : undefined}
+          aria-label={collapsed ? '日历' : undefined}
         >
           <Icon name="calendar" size={16} className="nav-icon" />
-          <span className="nav-label">日历</span>
+          {collapsed ? <span className="tip">日历</span> : <span className="nav-label">日历</span>}
         </button>
         {item('done', '日志', 'history', doneCount)}
       </div>
-      {stats.contexts.length > 0 && (
+      {/* 分类 / 标签是文字列表：收起成图标栏时整段退场（40px 里没有它们的位置），
+          展开后原样回来。窄窗另有底部导航的「标签」菜单兜底。 */}
+      {!collapsed && stats.contexts.length > 0 && (
         <div className="sidebar-group">
           <SidebarGroup
             prefix="@"
@@ -155,7 +173,7 @@ export default function Sidebar({ store, collapsed = false, listMode = 'list', o
           />
         </div>
       )}
-      {stats.projects.length > 0 && (
+      {!collapsed && stats.projects.length > 0 && (
         <div className="sidebar-group">
           <SidebarGroup
             prefix="+"
@@ -166,6 +184,18 @@ export default function Sidebar({ store, collapsed = false, listMode = 'list', o
             dotFor={dotFor}
           />
         </div>
+      )}
+      {/* 一键展开：图标栏自己也得能变回文字侧栏，不靠页眉那枚开关（窄屏它已退场）。 */}
+      {collapsed && onExpand && (
+        <button
+          type="button"
+          className="sidebar-rail-toggle"
+          onClick={onExpand}
+          aria-label="展开侧栏"
+        >
+          <Icon name="panel-left" size={16} className="nav-icon" />
+          <span className="tip">展开侧栏（Ctrl+B）</span>
+        </button>
       )}
     </nav>
   );
