@@ -40,7 +40,6 @@ import {
   loadSidebarWidth,
   saveSidebarWidth,
 } from './lib/sidebarWidth.js';
-import BottomNav from './components/BottomNav.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 import SortModeButton from './components/SortModeButton.jsx';
 import EditDrawer from './components/EditDrawer.jsx';
@@ -496,7 +495,7 @@ function AppShell({
       </div>
       {/* 窄屏底部导航（宽屏 display:none）：静态舞台也要渲染出来，
           否则 qa-responsive 的窄屏档量不到这条真实存在的控件。 */}
-      {isList && <BottomNav store={s} listMode={listMode} />}
+
       <EditDrawer store={s} />
       <Toast toast={s.toast} onClose={s.dismissToast} />
       <ConflictNotice store={s} />}

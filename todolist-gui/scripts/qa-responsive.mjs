@@ -70,9 +70,9 @@ const PROBES = {
   // 页眉最左的侧栏开关（2026-10-18 左侧化）；窄屏（≤768）整枚退场，见下面的断言
   panelToggle: '.panel-toggle',
   tabs: '.tabs',
-  // 窄屏底部导航（2026-11-15）：今日 / 即将到期 / 全部 / 标签，宽屏 display:none
+  // 2026-12-09：窄屏底部导航已撤（与侧栏图标栏重复）。
+  // 探针留着当反证：窄屏必须量不到它（探针删了断言就恒真，等于没查）。
   bottomnav: '.bottom-nav',
-  bnavitem: '.bnav-item',
   // 主区本体：原型 v2 起列表不再套"阅读栏宽上限"
   rail: '.main',
   row: '.task-row',
@@ -308,7 +308,6 @@ const MEASURE_FN = `(() => {
     chromeRowVar: root.getPropertyValue('--chrome-row-h').trim(),
     titlebarVar: root.getPropertyValue('--titlebar-h').trim(),
     railRowVar: root.getPropertyValue('--rail-row-h').trim(),
-    bnavCount: document.querySelectorAll('.bnav-item').length,
     fs2xl: root.getPropertyValue('--fs-2xl').trim(),
     bg: root.getPropertyValue('--bg').trim(),
     surface: root.getPropertyValue('--surface').trim(),
@@ -374,7 +373,7 @@ const MEASURE_FN = `(() => {
   out.hit = {
     checkbox: hitBox('.task-row .checkbox'),
     navitem: hitBox('.nav-item'),
-    bnavitem: hitBox('.bnav-item'),
+    railItem: hitBox('.sidebar .nav-item'),
     iconbtn: hitBox('.icon-btn'),
     tab: hitBox('.tab'),
     toolscard: hitBox('.tools-card'),
@@ -521,7 +520,6 @@ function assertions(c, m) {
     ok('侧栏开关在页眉最左', (g('panelToggle')?.x ?? 1e9) - (g('topbar')?.x ?? 0) <= 24, `toggle.x=${g('panelToggle')?.x} topbar.x=${g('topbar')?.x}`);
     // 外壳行高（2026-11-16 十七改）：标题行 / 页签条 / 底栏共用 --chrome-row-h(31)
     ok('标题行 = --chrome-row-h(31)', m.chromeRowVar === '31px', m.chromeRowVar);
-    ok('宽屏不显示底部导航', g('bottomnav') == null || g('bottomnav').disp === 'none', JSON.stringify(g('bottomnav')));
   }
 
   if (isList && c.tier === 'mid') {
@@ -552,16 +550,10 @@ function assertions(c, m) {
     ok('rail 占满除图标栏外的宽度', (g('rail')?.w ?? 0) > m.docW - 60, `w=${g('rail')?.w} docW=${m.docW}`);
     ok('任务行未溢出', (g('row')?.w ?? 0) <= m.docW, `w=${g('row')?.w}`);
 
-    // --- 底部导航（2026-11-15）---
-    ok('底部导航已渲染（4 个按钮）', m.bnavCount === 4, `count=${m.bnavCount}`);
-    ok('底部导航贴住窗口下沿', Math.abs((g('bottomnav')?.y ?? -1) + (g('bottomnav')?.h ?? 0) - ((g('shell')?.y ?? 0) + (g('shell')?.h ?? 0))) <= 2, `nav.bottom=${(g('bottomnav')?.y ?? 0) + (g('bottomnav')?.h ?? 0)} shell.bottom=${(g('shell')?.y ?? 0) + (g('shell')?.h ?? 0)}`);
-    ok('底部导航占满宽度', Math.abs((g('bottomnav')?.w ?? 0) - m.docW) <= 20, `w=${g('bottomnav')?.w} docW=${m.docW}`);
-    // 关键：列表滚动区止于导航上缘 —— 清单再多也压不到按钮（结构上不可能重叠）
-    ok('列表不与底部导航重叠', (g('rail')?.y ?? 0) + (g('rail')?.h ?? 0) <= (g('bottomnav')?.y ?? 0) + 1, `rail.bottom=${(g('rail')?.y ?? 0) + (g('rail')?.h ?? 0)} nav.y=${g('bottomnav')?.y}`);
-    ok('底部导航按钮均分整宽', (g('bnavitem')?.w ?? 0) >= m.docW / 4 - 2, `btn.w=${g('bnavitem')?.w} docW=${m.docW}`);
-    // 底栏高跟着页签条走：2026-11-17 用户要求底栏比页签条高 20%（31 → 37.2）。
-    ok('底栏 = 页签条 × 1.2（增高 20%）', Math.abs((g('bottomnav')?.h ?? 0) - (g('tabs')?.h ?? 0) * 1.2) <= 1,
-      `tabs.h=${g('tabs')?.h} bnav.h=${g('bottomnav')?.h}`);
+    // --- 底部导航已撤（2026-12-09）：它与侧栏图标栏重复 ---
+    ok('窄屏不再渲染底部导航', g('bottomnav') == null, JSON.stringify(g('bottomnav')));
+    // 图标栏自己撑满主区高度：视图入口不能被挤成一条缝
+    ok('图标栏撑满主区高度', (g('sidebar')?.h ?? 0) > 200, `h=${g('sidebar')?.h}`);
   }
 
   // 工具集：目录态卡片网格（宽中档多列、窄小档单列），工作态占满宽度
@@ -623,10 +615,9 @@ function assertions(c, m) {
     // 这两组探测点只存在于列表页；工具页上没有它们，
     // 硬套过来只会产出"假失败"（hit=undefined），所以按视图分流。
     if (isList) {
-      // 2026-11-15：窄屏导航搬进底部条，探底部按钮 —— 均分整宽。
-      // 2026-11-16 十七改：底栏不再硬撑 44；2026-11-17 起按页签条的 1.2 倍走（37.2）
-      // （横向页签条早就按这条走）：命中区就是整枚按钮本身，宽度由均分兜住。
-      ok('底部导航按钮宽 ≥44、占满整条', (h.bnavitem?.w ?? 0) >= 44 && (h.bnavitem?.h ?? 0) >= 28, `hit=${JSON.stringify(h.bnavitem)}`);
+      // 2026-12-09：底部导航撤了，触屏命中区改量图标栏条目。
+      // 收起态条目在 coarse 块里撑到 44 见方（与 .tab 同一口径）。
+      ok('图标栏条目命中区 ≥44', (h.railItem?.w ?? 0) >= 44 && (h.railItem?.h ?? 0) >= 44, `hit=${JSON.stringify(h.railItem)}`);
       // 复选框只在真有任务行的页面量：日历页只剩网格（任务行住在浮层里），
       // 拿列表的探针去套它会得到 hit=null 的假失败。
       if (g('row') != null) {
