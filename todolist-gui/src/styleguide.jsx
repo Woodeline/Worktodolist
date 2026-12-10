@@ -60,6 +60,7 @@ import { initTheme } from './lib/theme.js';
 import { initSkin } from './lib/skin.js';
 import { initDensity } from './lib/readingDensity.js';
 import { buildTodoSnapshot } from './lib/todoSnapshot.js';
+import { sidebarStats } from './lib/sortFilter';
 
 const TODAY = dayjs().format('YYYY-MM-DD');
 
@@ -825,6 +826,9 @@ function IconsDoc() {
 function SettingsStage() {
   const themeStage = useRailStage();
   const store = makeStore({ dirReady: false });
+  // 与产品同源（sidebarStats 是「有哪些 +项目」的唯一口径）：不传的话
+  // 「列表与侧栏」在浏览器门禁里永远是空态，色板一行都量不到。
+  const projects = sidebarStats(store.todoEntries).projects;
   return (
     <div className="app">
       <Tabs
@@ -841,6 +845,7 @@ function SettingsStage() {
           <SettingsPage
             store={store}
             onClose={() => {}}
+            projects={projects}
             themeMode={themeStage.themeMode}
             onPickTheme={themeStage.onPickTheme}
           />
@@ -868,7 +873,14 @@ function ToolsStage({ toolId = null }) {
   const request = toolId ? { id: toolId, params: null, seq: 1 } : null;
   return (
     <div className="app">
-      <Tabs tab="tools" onChange={() => {}} store={store} onOpenSettings={() => {}} {...themeStage} />
+      <Tabs
+        tab="tools"
+        onChange={() => {}}
+        store={store}
+        onOpenSettings={() => {}}
+        onOpenTools={() => {}}
+        {...themeStage}
+      />
       <div className="workspace">
         <TopBar store={store} tab="tools" />
         <div className="content">

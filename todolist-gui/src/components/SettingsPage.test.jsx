@@ -2,8 +2,9 @@
 //
 // 底栏删掉时最危险的失手不是"样式变了"，而是「手动重载 / 切换目录」随风消失 ——
 // 测试文件盯这一条：两颗按钮真的在设置页里，保存状态也还读得到。
-// 2026-11-19 第二轮：设置从应用菜单剥离，分类收为外观 / 数据 / 快捷键；
-// 列表与阅读并入外观，显示模式与窗口置顶不再占设置项。
+// 2026-11-19 第二轮：设置从应用菜单剥离，分类收为外观 / 数据 / 快捷键。
+// 2026-12-10 重组：分类按作用对象收成 界面 / 数据与系统 / 快捷键，十节并成六节 ——
+// 主题（明暗 + 皮肤）、阅读密度、列表与侧栏、数据、启动、快捷键速查。
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -45,37 +46,45 @@ const categoryBlock = (id) => {
 };
 
 describe('设置页：分类侧栏', () => {
-  it('三个分类按 外观 / 数据 / 快捷键 排列', () => {
+  it('三个分类按 界面 / 数据与系统 / 快捷键 排列', () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.label)).toEqual([
-      '外观', '数据', '快捷键',
+      '界面', '数据与系统', '快捷键',
     ]);
     const nav = html.split('class="settings-nav"')[1]?.split('</aside>')[0] || '';
     expect((nav.match(/role="tab"/g) || []).length).toBe(3);
-    for (const label of ['外观', '数据', '快捷键']) {
+    for (const label of ['界面', '数据与系统', '快捷键']) {
       expect(nav).toContain(`>${label}</span>`);
     }
   });
 
-  it('默认只展示「外观」，其余分类整块 hidden', () => {
+  it('默认只展示「界面」，其余分类整块 hidden', () => {
     expect((html.match(/role="tabpanel"/g) || []).length).toBe(3);
     expect((html.match(/aria-selected="true"/g) || []).length).toBe(1);
-    expect(categoryBlock('appearance')).not.toContain('hidden=""');
+    expect(categoryBlock('interface')).not.toContain('hidden=""');
     for (const id of ['data', 'shortcuts']) {
       expect(categoryBlock(id)).toContain('hidden=""');
     }
   });
 
-  it('把原「列表与阅读」并进外观，并清掉显示模式与窗口置顶两节', () => {
-    expect(categoryBlock('appearance')).toContain('明暗模式');
-    expect(categoryBlock('appearance')).toContain('外观主题');
-    expect(categoryBlock('appearance')).toContain('列表外观');
-    expect(categoryBlock('appearance')).toContain('阅读密度');
+  it('「界面」收着主题 / 阅读密度 / 列表与侧栏，并清掉显示模式与窗口置顶两节', () => {
+    const block = categoryBlock('interface');
+    expect(block).toContain('主题');
+    expect(block).toContain('阅读密度');
+    expect(block).toContain('列表与侧栏');
     expect(html).not.toContain('显示模式');
     expect(html).not.toContain('窗口置顶');
     expect(html).not.toContain('data-category="reading"');
     expect(html).not.toContain('data-category="window"');
     expect(categoryBlock('data')).toContain('手动重载');
     expect(categoryBlock('shortcuts')).toContain('全局');
+  });
+
+  it('分类名不再与节名重复（原来的 外观 / 外观主题、数据 / 数据）', () => {
+    const titles = [...html.matchAll(/class="settings-group-title">([^<]+)</g)].map((m) => m[1]);
+    for (const gone of ['外观主题', '列表外观', '侧栏分组']) {
+      expect(titles).not.toContain(gone);
+    }
+    expect(SETTINGS_CATEGORIES.map((c) => c.label)).not.toContain('外观');
   });
 
   it('分类切换后页面从顶部读起（滚动重置副作用存在）', () => {
@@ -106,17 +115,33 @@ describe('设置页：数据节', () => {
     expect(html).toContain('2 条任务'); // 只数任务，raw 行不算
   });
 
-  it('十个设置节按分类顺序排列', () => {
+  it('六个设置节按分类顺序排列', () => {
     const titles = [...html.matchAll(/class="settings-group-title">([^<]+)</g)].map((m) => m[1]);
     expect(titles).toEqual([
-      '明暗模式', '外观主题',
-      '列表外观', '阅读密度', '侧栏分组',
+      '主题', '阅读密度', '列表与侧栏',
       '数据', '启动',
-      '全局', '列表页', '日历',
+      '快捷键速查',
     ]);
   });
 
-  it('「启动」节是一枚开机启动开关，落在数据分类里', () => {
+  it('节内两段用小刻度分开：列表颜色 / 侧栏分组名、读数 / 操作、三组快捷键', () => {
+    const subheads = [...html.matchAll(/class="settings-subhead-title">([^<]+)</g)].map((m) => m[1]);
+    expect(subheads).toEqual(['列表颜色', '侧栏分组名', '操作', '全局', '列表页', '日历']);
+    // 「操作」小刻度在动作行之前：读数与真动作的分界写在节里，不靠读者猜。
+    const data = categoryBlock('data');
+    expect(data.indexOf('操作')).toBeLessThan(data.indexOf('class="settings-actions"'));
+    expect(data.indexOf('生成数据')).toBeLessThan(data.indexOf('操作'));
+  });
+
+  it('快捷键三组收进同一节，不再各占一节', () => {
+    const block = categoryBlock('shortcuts');
+    expect((block.match(/class="settings-group"/g) || []).length).toBe(1);
+    for (const g of ['全局', '列表页', '日历']) {
+      expect(block).toContain(`class="settings-subhead-title">${g}<`);
+    }
+  });
+
+  it('「启动」节是一枚开机启动开关，落在数据与系统分类里', () => {
     const block = categoryBlock('data');
     expect(block).toContain('开机启动');
     const sw = block.split('role="switch"')[1] || '';
@@ -140,8 +165,9 @@ describe('设置页：数据节', () => {
   });
 });
 
-describe('设置页：明暗模式（从应用菜单迁入）', () => {
-  const theme = html.split('class="settings-group-title">明暗模式<')[1]?.split('class="settings-group"')[0] || '';
+describe('设置页：主题节的明暗档（从应用菜单迁入）', () => {
+  const section = html.split('class="settings-group-title">主题<')[1]?.split('class="settings-group"')[0] || '';
+  const theme = section.split('class="skin-switch"')[0] || '';
 
   it('三档按钮按 跟随系统 / 浅色 / 深色 排，默认恰好一档按下', () => {
     expect((theme.match(/data-theme-mode=/g) || []).length).toBe(3);
@@ -202,9 +228,9 @@ describe('设置页：底栏真的搬走了', () => {
 
 describe('设置页：侧栏分组名（2026-11-23）', () => {
   it('两行输入：默认 分类/标签、最长 8 字、备注说明只改显示名', () => {
-    const block = categoryBlock('appearance');
-    expect(block).toContain('>侧栏分组<');
-    expect(block.indexOf('>阅读密度<')).toBeLessThan(block.indexOf('>侧栏分组<'));
+    const block = categoryBlock('interface');
+    expect(block).toContain('>列表与侧栏<');
+    expect(block.indexOf('>阅读密度<')).toBeLessThan(block.indexOf('>列表与侧栏<'));
     expect(block).toContain('只改侧栏里的显示名');
     for (const [kind, label] of [['contexts', '分类'], ['projects', '标签']]) {
       const attrs = block.split(`data-group-label="${kind}"`)[1].split('>')[0];
@@ -213,11 +239,19 @@ describe('设置页：侧栏分组名（2026-11-23）', () => {
       expect(attrs).toContain(`placeholder="${label}"`);
     }
   });
+
+  it('没有 +项目 时列表颜色那一段给出可见说明，不是一张空卡', () => {
+    const block = categoryBlock('interface');
+    expect(block).toContain('还没有列表');
+    expect(block).toContain('+项目名');
+  });
 });
 
-describe('设置页：外观主题节（2026-11-18 三档皮肤）', () => {
+describe('设置页：主题节的皮肤档（2026-11-18 三档皮肤）', () => {
+  const section = html.split('class="settings-group-title">主题<')[1]?.split('class="settings-group"')[0] || '';
+  const seg = section.split('class="skin-switch"')[1] || '';
+
   it('三枚样张按钮按 原版/素纸/夜航 排，默认恰好原版按下', () => {
-    const seg = categoryBlock('appearance').split('class="skin-switch"')[1]?.split('class="settings-group"')[0] || '';
     const btns = seg.split('class="skin-btn').slice(1);
     expect(btns).toHaveLength(3);
     expect(seg).toContain('data-skin="classic"');
@@ -230,15 +264,14 @@ describe('设置页：外观主题节（2026-11-18 三档皮肤）', () => {
   });
 
   it('每枚按钮带三枚小样（底 / 面 / 主色），共九枚', () => {
-    const seg = categoryBlock('appearance').split('class="skin-switch"')[1]?.split('class="settings-group"')[0] || '';
     expect((seg.match(/class="sw-bg"/g) || []).length).toBe(3);
     expect((seg.match(/class="sw-surface"/g) || []).length).toBe(3);
     expect((seg.match(/class="sw-accent"/g) || []).length).toBe(3);
   });
 
-  it('节序：明暗模式在前、外观主题在后', () => {
-    const a = html.indexOf('>明暗模式<');
-    const b = html.indexOf('>外观主题<');
+  it('节内行序：明暗在前、皮肤在后', () => {
+    const a = section.indexOf('>明暗<');
+    const b = section.indexOf('>皮肤<');
     expect(a).toBeGreaterThan(-1);
     expect(b).toBeGreaterThan(a);
   });

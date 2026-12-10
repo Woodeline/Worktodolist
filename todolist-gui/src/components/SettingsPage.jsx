@@ -5,13 +5,16 @@
 //     （从活动栏「设置」/ Ctrl+, 进入，Esc 或「返回」退出）。
 //  2. 2026-11-19 起入口从应用菜单剥离：活动栏「应用菜单」旁单列一枚设置按钮；
 //     页内用左侧分类导航，一档只展示该大类的设置内容。
-//  3. 快捷键那三组只读：列的是键盘操作，点不了，也不需要"保存"。
-//     外观 / 数据两类会写本机配置 —— 它们是偏好，不是数据，所以不进 todo.txt。
-//  4. 「数据」分类（2026-11-14 从底栏搬来）是页面里唯一带真动作的地方：
-//     保存状态读数 + 手动重载 / 切换目录。主界面不再常驻这两颗按钮。
-//  5. 分类顺序：外观（明暗 + 皮肤 + 列表外观 + 阅读密度）、数据、快捷键。
-//     显示模式统一走侧栏「日历」入口；窗口置顶统一走活动栏图钉，设置页不再重复。
-import { useEffect, useRef, useState } from 'react';
+//  3. 快捷键速查只读：列的是键盘操作，点不了，也不需要"保存"。
+//     界面 / 数据与系统两类会写本机配置 —— 它们是偏好，不是数据，所以不进 todo.txt。
+//  4. 「数据与系统」分类是页面里唯一带真动作的地方：保存状态读数 +
+//     手动重载 / 切换目录 / 清理生成数据。主界面不再常驻这三颗按钮。
+//  5. 2026-12-10 重组：分类按「作用对象」收成 界面 / 数据与系统 / 快捷键，
+//     十节并成六节 —— 主题（明暗 + 皮肤）、阅读密度、列表与侧栏、数据、启动、快捷键速查。
+//     分类名不再与节名重复（原来是 外观 / 外观主题、数据 / 数据），
+//     「启动」也不再挂在「数据」名下。显示模式统一走侧栏「日历」入口；
+//     窗口置顶统一走活动栏图钉，设置页不再重复。
+import { Fragment, useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { PALETTE, colorHex, resolveColorId, useListStyle } from '../lib/listStyle.js';
 import {
@@ -100,84 +103,81 @@ const GROUPS = [
 // 设置分类：左侧导航与右侧面板共用的唯一顺序来源。
 // 分类只负责收纳，具体字段仍按各节自己的组件渲染；不把设置值写进这里。
 export const SETTINGS_CATEGORIES = [
-  { id: 'appearance', label: '外观', icon: 'palette' },
-  { id: 'data', label: '数据', icon: 'database' },
+  { id: 'interface', label: '界面', icon: 'palette' },
+  { id: 'data', label: '数据与系统', icon: 'database' },
   { id: 'shortcuts', label: '快捷键', icon: 'keyboard' },
 ];
 
-// 列表外观：给每个 +项目 挑一个颜色。
+// 节内分组的小刻度：一节里住了两段性质不同的东西时（读数 / 操作、全局 / 列表页 / 日历），
+// 用它把两段分开，而不必为每段各开一节。
+function Subhead({ title, note }) {
+  return (
+    <div className="settings-subhead">
+      <span className="settings-subhead-title">{title}</span>
+      {note && <span className="settings-subhead-note">{note}</span>}
+    </div>
+  );
+}
+
+// 列表与侧栏：+项目 的颜色 + 侧栏两组分组名。
 //
-// **为什么这一节要显示"自动"**：没配过色的项目按名字稳定取色，那个色可能恰好是你想要的。
+// **为什么列表颜色要显示"自动"**：没配过色的项目按名字稳定取色，那个色可能恰好是你想要的。
 // 如果不给"回到自动"的出口，用户一旦点过就再也回不去"跟着名字走"，
 // 而"显式配成灰色"和"没配过"必须是两种状态 —— 后者会随改名而变化。
-function ListStyleSection({ projects }) {
+function ListColorRows({ projects }) {
   const { colors, setColor } = useListStyle();
 
   if (!projects || projects.length === 0) {
     return (
-      <section className="settings-group">
-        <div className="settings-group-side">
-          <h3 className="settings-group-title">列表外观</h3>
-          <p className="settings-group-note">
+      <div className="settings-row">
+        <span className="settings-label">列表</span>
+        <div className="settings-control">
+          <span className="settings-range">
             还没有列表。给任务加上 <code>+项目名</code>，侧栏就会出现一个带色的列表。
-          </p>
+          </span>
         </div>
-        <div className="settings-fields" />
-      </section>
+      </div>
     );
   }
 
-  return (
-    <section className="settings-group">
-      <div className="settings-group-side">
-        <h3 className="settings-group-title">列表外观</h3>
-        <p className="settings-group-note">
-          每个 +项目 在侧栏显示为一个带色的列表。没挑过的按名字自动取色，同名永远同色。
-        </p>
+  return projects.map(({ name, count }) => {
+    const current = resolveColorId(name, colors);
+    const pinned = Boolean(colors[name]);
+    return (
+      <div className="settings-row settings-row-keys" key={name}>
+        <span className="settings-label">
+          {name}
+          {count != null && <span className="settings-label-count">{count}</span>}
+        </span>
+        <div className="settings-control">
+          <div className="swatches" role="group" aria-label={`${name} 的颜色`}>
+            {PALETTE.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={'swatch' + (current === p.id ? ' is-on' : '')}
+                style={{ background: colorHex(p.id) }}
+                title={`${p.label}${pinned ? '' : '（当前为自动取色）'}`}
+                aria-label={p.label}
+                aria-pressed={current === p.id}
+                onClick={() => setColor(name, p.id)}
+              />
+            ))}
+            {pinned && (
+              <button
+                type="button"
+                className="swatch-auto"
+                onClick={() => setColor(name, null)}
+                title="回到按名字自动取色"
+              >
+                自动
+              </button>
+            )}
+          </div>
+        </div>
       </div>
-
-      <div className="settings-fields">
-        {projects.map(({ name, count }) => {
-          const current = resolveColorId(name, colors);
-          const pinned = Boolean(colors[name]);
-          return (
-            <div className="settings-row settings-row-keys" key={name}>
-              <span className="settings-label">
-                {name}
-                {count != null && <span className="settings-label-count">{count}</span>}
-              </span>
-              <div className="settings-control">
-                <div className="swatches" role="group" aria-label={`${name} 的颜色`}>
-                  {PALETTE.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={'swatch' + (current === p.id ? ' is-on' : '')}
-                      style={{ background: colorHex(p.id) }}
-                      title={`${p.label}${pinned ? '' : '（当前为自动取色）'}`}
-                      aria-label={p.label}
-                      aria-pressed={current === p.id}
-                      onClick={() => setColor(name, p.id)}
-                    />
-                  ))}
-                  {pinned && (
-                    <button
-                      type="button"
-                      className="swatch-auto"
-                      onClick={() => setColor(name, null)}
-                      title="回到按名字自动取色"
-                    >
-                      自动
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
+    );
+  });
 }
 
 // 阅读密度：侧栏 / 列表的字号与行距。
@@ -294,68 +294,65 @@ function DensitySection() {
   );
 }
 
-// 明暗模式：三档直接落档，和活动栏那枚轮换按钮读同一份 configStore。
-// 2026-11-19 从应用菜单「外观」组搬来；按钮图标与活动栏共用 THEME_ICONS。
+// 主题：明暗三档 + 三档皮肤（原版 / 素纸 / 夜航），两组正交、合成一节。
+// 明暗与活动栏那枚轮换按钮读同一份 configStore；皮肤按钮上那三枚小样读 §1 的
+// --sw-* 样张令牌：画的是「目标档长什么样」，不是当前生效色 ——
+// 否则在夜航里看夜航的样张就只剩一片黑。
 function ThemeSection({ themeMode = 'auto', onPickTheme }) {
+  const [skin, pick] = useSkin();
   const current = THEME_MODES.includes(themeMode) ? themeMode : 'auto';
   return (
     <section className="settings-group">
       <div className="settings-group-side">
-        <h3 className="settings-group-title">明暗模式</h3>
+        <h3 className="settings-group-title">主题</h3>
         <p className="settings-group-note">
-          跟随系统，或固定浅色 / 深色。与活动栏主题按钮写同一份本机偏好。
+          明暗跟随系统或固定一档；皮肤换的是纸墨与主色。两组互不干扰，本机偏好，不写进 todo.txt。
         </p>
       </div>
       <div className="settings-fields">
-        <div className="mode-switch theme-switch" role="group" aria-label="明暗模式（本机偏好）">
-          {THEME_MODES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              data-theme-mode={m}
-              className={'mode-btn' + (current === m ? ' active' : '')}
-              aria-pressed={current === m}
-              onClick={() => onPickTheme && onPickTheme(m)}
-            >
-              <Icon name={THEME_ICONS[m]} size={14} />
-              <span>{THEME_LABELS[m]}</span>
-            </button>
-          ))}
+        <div className="settings-row">
+          <span className="settings-label">明暗</span>
+          <div className="settings-control">
+            <div className="mode-switch theme-switch" role="group" aria-label="明暗模式（本机偏好）">
+              {THEME_MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  data-theme-mode={m}
+                  className={'mode-btn' + (current === m ? ' active' : '')}
+                  aria-pressed={current === m}
+                  onClick={() => onPickTheme && onPickTheme(m)}
+                >
+                  <Icon name={THEME_ICONS[m]} size={14} />
+                  <span>{THEME_LABELS[m]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
-    </section>
-  );
-}
-
-// 外观主题：三档皮肤（原版 / 素纸 / 夜航），与明暗档位正交。
-// 按钮上那三枚小样读 §1 的 --sw-* 样张令牌：画的是「目标档长什么样」，
-// 不是当前生效色 —— 否则在夜航里看夜航的样张就只剩一片黑。
-function SkinSection() {
-  const [skin, pick] = useSkin();
-  return (
-    <section className="settings-group">
-      <div className="settings-group-side">
-        <h3 className="settings-group-title">外观主题</h3>
-      </div>
-      <div className="settings-fields">
-        <div className="skin-switch" role="group" aria-label="外观主题（本机偏好）">
-          {SKINS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              data-skin={s}
-              className={'skin-btn' + (skin === s ? ' active' : '')}
-              aria-pressed={skin === s}
-              onClick={() => pick(s)}
-            >
-              <span className="skin-sw" aria-hidden="true">
-                <i className="sw-bg" />
-                <i className="sw-surface" />
-                <i className="sw-accent" />
-              </span>
-              <span>{SKIN_LABELS[s]}</span>
-            </button>
-          ))}
+        <div className="settings-row">
+          <span className="settings-label">皮肤</span>
+          <div className="settings-control">
+            <div className="skin-switch" role="group" aria-label="皮肤（本机偏好）">
+              {SKINS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  data-skin={s}
+                  className={'skin-btn' + (skin === s ? ' active' : '')}
+                  aria-pressed={skin === s}
+                  onClick={() => pick(s)}
+                >
+                  <span className="skin-sw" aria-hidden="true">
+                    <i className="sw-bg" />
+                    <i className="sw-surface" />
+                    <i className="sw-accent" />
+                  </span>
+                  <span>{SKIN_LABELS[s]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -408,17 +405,21 @@ function SidebarLabelRow({ kind, label, value, onRename }) {
   );
 }
 
-function SidebarLabelsSection() {
+function ListAndSidebarSection({ projects }) {
   const { labels, rename } = useGroupLabels();
   return (
     <section className="settings-group">
       <div className="settings-group-side">
-        <h3 className="settings-group-title">侧栏分组</h3>
+        <h3 className="settings-group-title">列表与侧栏</h3>
         <p className="settings-group-note">
-          只改侧栏里的显示名；todo.txt 里 @ / + 的写法不变。留空恢复默认。
+          每个 +项目 在侧栏显示为一个带色的列表，没挑过的按名字自动取色、同名永远同色；
+          分组名只改侧栏里的显示名，todo.txt 里 @ / + 的写法不变，留空恢复默认。
         </p>
       </div>
       <div className="settings-fields">
+        <Subhead title="列表颜色" />
+        <ListColorRows projects={projects} />
+        <Subhead title="侧栏分组名" />
         <SidebarLabelRow kind="contexts" label="分类组名" value={labels.contexts} onRename={rename} />
         <SidebarLabelRow kind="projects" label="标签组名" value={labels.projects} onRename={rename} />
       </div>
@@ -481,6 +482,7 @@ function DataSection({ store }) {
             <span className="settings-range">{usageText}</span>
           </div>
         </div>
+        <Subhead title="操作" />
         <div className="settings-actions">
           <button type="button" className="btn" onClick={() => store.manualReload()}>
             手动重载
@@ -624,12 +626,10 @@ export default function SettingsPage({ onClose, projects, store, themeMode = 'au
 
         <div className="settings-pane" ref={paneRef}>
           <div className="settings-inner">
-            <section className="settings-cat" data-category="appearance" {...panel('appearance')}>
+            <section className="settings-cat" data-category="interface" {...panel('interface')}>
               <ThemeSection themeMode={themeMode} onPickTheme={onPickTheme} />
-              <SkinSection />
-              <ListStyleSection projects={projects} />
               <DensitySection />
-              <SidebarLabelsSection />
+              <ListAndSidebarSection projects={projects} />
             </section>
 
             <section className="settings-cat" data-category="data" {...panel('data')}>
@@ -638,25 +638,30 @@ export default function SettingsPage({ onClose, projects, store, themeMode = 'au
             </section>
 
             <section className="settings-cat" data-category="shortcuts" {...panel('shortcuts')}>
-              {GROUPS.map((g) => (
-                <section className="settings-group" key={g.title}>
-                  <div className="settings-group-side">
-                    <h3 className="settings-group-title">{g.title}</h3>
-                    {g.note && <p className="settings-group-note">{g.note}</p>}
-                  </div>
+              <section className="settings-group">
+                <div className="settings-group-side">
+                  <h3 className="settings-group-title">快捷键速查</h3>
+                  <p className="settings-group-note">
+                    只读参考：列的是键盘操作，点不了，也不需要保存。
+                  </p>
+                </div>
 
-                  <div className="settings-fields">
-                    {g.rows.map(([keys, desc]) => (
-                      <div className="settings-row settings-row-keys" key={keys}>
-                        <span className="settings-label"><Keycaps text={keys} /></span>
-                        <div className="settings-control">
-                          <span className="settings-range">{desc}</span>
+                <div className="settings-fields">
+                  {GROUPS.map((g) => (
+                    <Fragment key={g.title}>
+                      <Subhead title={g.title} note={g.note} />
+                      {g.rows.map(([keys, desc]) => (
+                        <div className="settings-row settings-row-keys" key={keys}>
+                          <span className="settings-label"><Keycaps text={keys} /></span>
+                          <div className="settings-control">
+                            <span className="settings-range">{desc}</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
+                      ))}
+                    </Fragment>
+                  ))}
+                </div>
+              </section>
             </section>
           </div>
         </div>

@@ -5,8 +5,8 @@
 // 的页面结构正确、旧功能入口一个都不剩」这条链路 —— 类名写错、入口漏删，在逻辑层
 // 全绿的情况下照样能坏。这里用真实浏览器读页面上真实结构。
 //
-// 2026-11-19 起设置页是分类侧栏：外观 / 数据 / 快捷键；
-// 列表与阅读并入外观，显示模式与窗口置顶不再占设置项；
+// 2026-11-19 起设置页是分类侧栏；2026-12-10 重组为 界面 / 数据与系统 / 快捷键，
+// 十节并成六节（主题 / 阅读密度 / 列表与侧栏 / 数据 / 启动 / 快捷键速查）；
 // 顺带核对「没有文本输入控件」与「设置按钮紧邻应用菜单」。
 //
 // 用法：npm run test:settings   （需要先起 dev：npm run dev）
@@ -243,13 +243,17 @@ async function main() {
       note: q('.settings-head-note') ? q('.settings-head-note').textContent.trim() : '',
       groups: document.querySelectorAll('.settings-group').length,
       groupTitles: Array.from(document.querySelectorAll('.settings-group-title')).map((e) => e.textContent.trim()),
+      subheads: Array.from(document.querySelectorAll('.settings-subhead-title')).map((e) => e.textContent.trim()),
+      shortcutGroups: document.querySelectorAll('.settings-cat[data-category="shortcuts"] .settings-group').length,
+      // 2026-12-10：样式指南补传 projects，列表颜色在浏览器门禁里不再是空态。
+      swatchRows: document.querySelectorAll('.settings-cat[data-category="interface"] .swatches').length,
       rows: rows.length,
       rowsComplete: rows.every((r) => {
         const k = r.querySelector('.settings-label');
         const d = r.querySelector('.settings-range');
         return k && k.textContent.trim() && d && d.textContent.trim();
       }),
-      // 2026-11-23：外观 → 侧栏分组有两枚文本输入；只读承诺收窄到快捷键分类。
+      // 2026-11-23：界面 → 列表与侧栏有两枚文本输入；只读承诺收窄到快捷键分类。
       hasInput: !!document.querySelector(
         '.settings-cat[data-category="shortcuts"] input, ' +
         '.settings-cat[data-category="shortcuts"] textarea, ' +
@@ -318,27 +322,32 @@ async function main() {
   check('设置页结构完整（页头 / 返回 / 分组）', shape.head && shape.back && shape.groups > 0, JSON.stringify(shape));
   check('标题为「设置」', shape.title === '设置', `title=${shape.title}`);
   // 2026-11-19 第二轮：列表与阅读并入外观，显示模式与窗口置顶撤出设置页。
+  // 2026-12-10 重组：分类按作用对象收成 界面 / 数据与系统 / 快捷键，十节并成六节。
   const WANT_GROUPS = [
-    '明暗模式', '外观主题',
-    '列表外观', '阅读密度', '侧栏分组',
+    '主题', '阅读密度', '列表与侧栏',
     '数据', '启动',
-    '全局', '列表页', '日历',
+    '快捷键速查',
   ];
   check(
-    '设置节为「明暗模式 / 外观主题 / 列表外观 / 阅读密度 / 侧栏分组 / 数据 / 启动 / 全局 / 列表页 / 日历」',
+    '设置节为「主题 / 阅读密度 / 列表与侧栏 / 数据 / 启动 / 快捷键速查」',
     JSON.stringify(shape.groupTitles) === JSON.stringify(WANT_GROUPS),
     JSON.stringify(shape.groupTitles)
   );
   check(
-    '分类侧栏有三个分类：外观 / 数据 / 快捷键',
+    '节内小刻度把两段分开：列表颜色 / 侧栏分组名 / 操作 / 全局 / 列表页 / 日历',
+    JSON.stringify(shape.subheads) === JSON.stringify(['列表颜色', '侧栏分组名', '操作', '全局', '列表页', '日历']),
+    JSON.stringify(shape.subheads)
+  );
+  check(
+    '分类侧栏有三个分类：界面 / 数据与系统 / 快捷键',
     shape.settingsNav === 1 && shape.navItems === 3
-      && JSON.stringify(shape.navLabels) === JSON.stringify(['外观', '数据', '快捷键'])
+      && JSON.stringify(shape.navLabels) === JSON.stringify(['界面', '数据与系统', '快捷键'])
       && shape.cats === 3,
     JSON.stringify({ nav: shape.settingsNav, items: shape.navItems, labels: shape.navLabels, cats: shape.cats })
   );
   check(
-    '默认只展示「外观」分类，其余两块 hidden',
-    shape.navActive === '外观' && shape.visibleCats === 1 && shape.visibleCat === 'appearance' && shape.hiddenCats === 2,
+    '默认只展示「界面」分类，其余两块 hidden',
+    shape.navActive === '界面' && shape.visibleCats === 1 && shape.visibleCat === 'interface' && shape.hiddenCats === 2,
     JSON.stringify({ active: shape.navActive, visible: shape.visibleCat, hidden: shape.hiddenCats })
   );
   check('显示模式不再占设置项（统一走侧栏日历入口）', shape.displayModes === 0, `modeSwitches=${shape.displayModes}`);
@@ -358,7 +367,9 @@ async function main() {
   check('列表页速查不再列空格完成', !shape.keyText.includes('完成 / 取消完成当前选中任务'), shape.keyText.slice(0, 160));
   check('页头与底栏不摆说明文字（2026-11-19 清爽版）', shape.note === '' && shape.foot === false && shape.footButtons === 0,
     JSON.stringify({ note: shape.note, foot: shape.foot, footButtons: shape.footButtons }));
-  check('快捷键三节没有任何输入控件（确实点不了）', shape.hasInput === false);
+  check('快捷键速查没有任何输入控件（确实点不了）', shape.hasInput === false);
+  check('快捷键三组收在同一节里（不再各占一节）', shape.shortcutGroups === 1, `groups=${shape.shortcutGroups}`);
+  check('列表颜色真的渲染出色板行（样式指南已补传 projects）', shape.swatchRows > 0, `rows=${shape.swatchRows}`);
   check('旧「联网工具」控件不存在（白名单 / 超时 / 响应上限）', shape.oldNet === false);
   check(
     '「手动重载 / 切换目录 / 清理生成数据」在设置页数据节里（主界面不再有这三颗钮）',
@@ -367,7 +378,7 @@ async function main() {
     JSON.stringify(shape.dataBtns)
   );
   check(
-    '「启动」节：开机启动是数据分类里的一枚 role=switch 开关',
+    '「启动」节：开机启动是数据与系统分类里的一枚 role=switch 开关',
     shape.autostartSwitch === 1 && shape.autostartLabel === '开机启动'
       && shape.autostartKnob === 1 && ['true', 'false'].includes(shape.autostartChecked),
     JSON.stringify({
@@ -392,7 +403,7 @@ async function main() {
     JSON.stringify({ nav: shape.densityPreviewNav, rows: shape.densityPreviewRows }));
   check('阅读密度：默认档不出现「恢复默认」出口', shape.densityReset === 0, `reset=${shape.densityReset}`);
 
-  // 阅读密度已并入「外观」分类，默认就可见；不切分类也能直接点。
+  // 阅读密度已并入「界面」分类，默认就可见；不切分类也能直接点。
   const switchCategory = async (label) => {
     const ok = await evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll('.settings-nav-item'))
@@ -404,8 +415,8 @@ async function main() {
     await sleep(220);
     return ok;
   };
-  check('外观分类默认可见，阅读密度可直接操作', await evalJs(`(() => {
-    const cat = document.querySelector('.settings-cat[data-category="appearance"]');
+  check('界面分类默认可见，阅读密度可直接操作', await evalJs(`(() => {
+    const cat = document.querySelector('.settings-cat[data-category="interface"]');
     return !!cat && !cat.hasAttribute('hidden');
   })()`));
 
@@ -455,14 +466,14 @@ async function main() {
     && densityReset.rootVar === '' && densityReset.navH === '26px',
     JSON.stringify(densityReset));
 
-  check('外观主题：三枚样张按钮（原版/素纸/夜航）、恰好一档按下、每枚三枚小样',
+  check('主题节皮肤档：三枚样张按钮（原版/素纸/夜航）、恰好一档按下、每枚三枚小样',
     shape.skinBtns === 3 && shape.skinPressed.filter((v) => v === 'true').length === 1
     && JSON.stringify(shape.skinLabels) === JSON.stringify(['原版', '素纸', '夜航'])
     && shape.skinSwatches === 9,
     JSON.stringify({ btns: shape.skinBtns, pressed: shape.skinPressed, labels: shape.skinLabels, sw: shape.skinSwatches }));
 
-  // 外观主题在「外观」分类里；从密度分类切回来再点。
-  check('分类导航可切回「外观」', await switchCategory('外观'));
+  // 主题节在「界面」分类里；从别的分类切回来再点。
+  check('分类导航可切回「界面」', await switchCategory('界面'));
 
   // 外观主题交互链路：点「夜航」→ data-skin 投影 + 落盘 + 令牌真的换；
   // 点回「原版」→ 基线宽度恢复。只证明按钮画出来不够，要证明偏好 → 投影 → 令牌这条链是通的。
@@ -483,7 +494,7 @@ async function main() {
       });
     }, 250));
   })()`);
-  check('外观主题：点夜航 → data-skin 投影 + 落盘 + 侧栏仍 176 / 行高仍 26',
+  check('主题节皮肤档：点夜航 → data-skin 投影 + 落盘 + 侧栏仍 176 / 行高仍 26',
     skinPick && skinPick.attr === 'night' && (skinPick.stored || '').includes('night')
     && skinPick.pressed.includes('夜航') && skinPick.sideW === '176px' && skinPick.navH === '26px',
     JSON.stringify(skinPick));
@@ -498,7 +509,7 @@ async function main() {
       });
     }, 250));
   })()`);
-  check('外观主题：点回原版 → 侧栏仍 176（换档不改骨架）',
+  check('主题节皮肤档：点回原版 → 侧栏仍 176（换档不改骨架）',
     skinBack && skinBack.attr === 'classic' && skinBack.sideW === '176px',
     JSON.stringify(skinBack));
 
@@ -529,8 +540,8 @@ async function main() {
     groupRename && (groupRename.stored || '').includes('团队') && groupRename.value === '标签',
     JSON.stringify(groupRename));
 
-  // 数据分类要能真的切出来：按钮在 hidden 面板里数得到不算数，得看得见。
-  check('分类导航可切到「数据」', await switchCategory('数据'));
+  // 数据与系统分类要能真的切出来：按钮在 hidden 面板里数得到不算数，得看得见。
+  check('分类导航可切到「数据与系统」', await switchCategory('数据与系统'));
   const dataVisible = await evalJs(`(() => {
     const cat = document.querySelector('.settings-cat[data-category="data"]');
     const actions = document.querySelector('.settings-actions');
@@ -540,10 +551,10 @@ async function main() {
       active: (document.querySelector('.settings-nav-item.is-active .settings-nav-label') || {}).textContent || '',
     };
   })()`);
-  check('切到「数据」后动作区可见（不是被分类藏住）',
-    dataVisible.cat && dataVisible.actions && dataVisible.active === '数据',
+  check('切到「数据与系统」后动作区可见（不是被分类藏住）',
+    dataVisible.cat && dataVisible.actions && dataVisible.active === '数据与系统',
     JSON.stringify(dataVisible));
-  check('分类导航可切回「外观」（截图与后续检查的默认面）', await switchCategory('外观'));
+  check('分类导航可切回「界面」（截图与后续检查的默认面）', await switchCategory('界面'));
 
   if (WANT_SHOTS) await shot('settings-1280.png');
 

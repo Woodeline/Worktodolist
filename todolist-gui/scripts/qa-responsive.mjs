@@ -536,11 +536,13 @@ function assertions(c, m) {
     ok('窄屏不显示侧栏开关', g('panelToggle') == null || g('panelToggle').disp === 'none', JSON.stringify(g('panelToggle')));
     // 2026-12-09：窄窗自动收起成图标栏（不再是整条 display:none）——
     // 视图入口必须留在屏上，底部导航只有图标 + 标签菜单，认不出「日志 / 日历」。
-    ok('窄屏侧栏收成图标栏（宽 = --rail-w 40）',
-      g('sidebar') != null && g('sidebar').disp !== 'none' && Math.round(g('sidebar')?.w ?? 0) === 40,
+    const railWidth = c.coarse ? 48 : 40;
+    ok('窄屏侧栏收成图标栏（宽 = 图标栏宽度）',
+      g('sidebar') != null && g('sidebar').disp !== 'none' && Math.round(g('sidebar')?.w ?? 0) === railWidth,
       JSON.stringify(g('sidebar')));
+    const hidden = (el) => el == null || el.disp === 'none';
     ok('窄屏侧栏文字与计数退场',
-      g('navLabel') == null && g('navCount') == null,
+      hidden(g('navLabel')) && hidden(g('navCount')),
       JSON.stringify({ label: g('navLabel'), count: g('navCount') }));
     ok('页签条行高 = --chrome-row-h(31)', (g('tabs')?.h ?? 999) <= 34, `h=${g('tabs')?.h} var=${m.railRowVar}`);
     ok('活动栏转横向（占满宽度）', (g('tabs')?.w ?? 0) > m.docW * 0.9, JSON.stringify(g('tabs')));

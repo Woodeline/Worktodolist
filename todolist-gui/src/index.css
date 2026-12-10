@@ -4841,6 +4841,31 @@ mark {
   font-weight: var(--fw-emph);
 }
 
+/* 节内分组的小刻度：一节里住了两段性质不同的东西时（读数 / 操作、列表颜色 / 分组名、
+   三组快捷键），用它把两段分开，而不必为每段各开一节。 */
+.settings-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.settings-subhead:first-child {
+  margin-top: 0;
+}
+
+.settings-subhead-title {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-emph);
+  color: var(--text-2);
+}
+
+.settings-subhead-note {
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+
 .settings-fields {
   display: flex;
   flex-direction: column;
@@ -8029,7 +8054,7 @@ mark {
 [data-skin="night"] .settings-actions { padding: var(--sp-2) var(--sp-3); }
 [data-skin="paper"] .density-preview,
 [data-skin="night"] .density-preview { margin: var(--sp-2) var(--sp-3); }
-/* 空组（如还没有 +项目 时的列表外观）整卡退场，不留一条空头带 */
+/* 空组整卡退场，不留一条空头带（2026-12-10 起设置页六节都至少有一行，这条例子是兜底） */
 [data-skin="paper"] .settings-group:has(.settings-fields:empty),
 [data-skin="night"] .settings-group:has(.settings-fields:empty) { display: none; }
 /* 非行控件（模式分段 / 皮肤样张 / 密度网格）也要落在卡内留白里 */
@@ -8725,6 +8750,17 @@ mark {
      两条同为 --chrome-row-h，才对齐成上下等高的外壳行）。 */
   .tab {
     min-height: var(--rail-tab-size);
+  }
+
+  /* 窄窗的图标栏由 CSS 兜底收起时没有 .is-collapsed，触屏命中区仍要撑到 44。 */
+  .sidebar {
+    width: 48px;
+  }
+
+  .sidebar .nav-item,
+  .sidebar .sidebar-rail-toggle {
+    inline-size: 44px;
+    block-size: 44px;
   }
 
   .calendar {
